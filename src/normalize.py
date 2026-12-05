@@ -15,7 +15,7 @@ def refang(value: str) -> str:
 
 
 def clean_ip(value: str):
-    """Return a normalized public IP string, or None if invalid/private/reserved."""
+    """Return a normalized public IP string or None if invalid/private/reserved."""
     try:
         ip = ipaddress.ip_address(refang(value))
     except ValueError:

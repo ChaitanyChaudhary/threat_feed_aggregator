@@ -4,7 +4,7 @@ import time
 import requests
 
 log = logging.getLogger(__name__)
-HEADERS = {"User-Agent": "threat-feed-aggregator/0.1 (student project)"}
+HEADERS = {"User-Agent": "threat-feed-aggregator/0.1"}
 
 
 def fetch(url: str, timeout: int = 20, retries: int = 3, headers: dict | None = None) -> str:
