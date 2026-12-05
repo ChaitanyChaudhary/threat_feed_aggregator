@@ -3,8 +3,9 @@ feeds:
     url: https://feodotracker.abuse.ch/downloads/ipblocklist.json
     parser: feodo
     enabled: true
-  # Add more feeds here as you write their parsers:
-  # - name: urlhaus
-  #   url: ...
-  #   parser: urlhaus
-  #   enabled: false
+
+  - name: urlhaus
+    url: https://urlhaus-api.abuse.ch/v1/urls/recent/
+    parser: urlhaus
+    auth_env: ABUSECH_AUTH_KEY
+    enabled: true

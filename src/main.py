@@ -1,4 +1,5 @@
 import logging
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -23,8 +24,15 @@ def run() -> list[dict]:
         if not feed.get("enabled", True):
             continue
         name = feed["name"]
+        headers = {}
+        if feed.get("auth_env"):
+            key = os.getenv(feed["auth_env"])
+            if not key:
+                log.warning("%s: %s not set in .env, skipping", name, feed["auth_env"])
+                continue
+            headers["Auth-Key"] = key
         try:
-            raw = fetch(feed["url"])
+            raw = fetch(feed["url"], headers=headers)
             Path(f"data/raw/{name}.txt").write_text(raw, encoding="utf-8")  # keep raw copy for debugging
             records = PARSERS[feed["parser"]](raw, fetched_at)
             log.info("%s: %d indicators", name, len(records))
@@ -32,7 +40,6 @@ def run() -> list[dict]:
         except Exception:
             log.exception("%s failed, continuing with other feeds", name)
 
-    # TODO next step: deduplicate on (type, indicator) and merge sources
     save_json(all_records, "data/output/indicators.json")
     save_csv(all_records, "data/output/indicators.csv")
     log.info("Saved %d total indicators", len(all_records))
