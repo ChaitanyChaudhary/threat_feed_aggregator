@@ -6,6 +6,7 @@ from pathlib import Path
 import yaml
 from dotenv import load_dotenv
 
+from src.dedupe import merge
 from src.fetch import fetch
 from src.parsers import PARSERS
 from src.storage import save_csv, save_json
@@ -40,10 +41,15 @@ def run() -> list[dict]:
         except Exception:
             log.exception("%s failed, continuing with other feeds", name)
 
-    save_json(all_records, "data/output/indicators.json")
-    save_csv(all_records, "data/output/indicators.csv")
-    log.info("Saved %d total indicators", len(all_records))
-    return all_records
+    merged = merge(all_records)
+    multi = sum(1 for r in merged if r["source_count"] > 1)
+    save_json(merged, "data/output/indicators.json")
+    save_csv(merged, "data/output/indicators.csv")
+    log.info(
+        "%d raw -> %d unique indicators (%d seen in 2+ feeds)",
+        len(all_records), len(merged), multi,
+    )
+    return merged
 
 
 if __name__ == "__main__":

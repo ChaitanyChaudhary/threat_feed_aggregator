@@ -12,3 +12,11 @@ def make_indicator(**kwargs) -> dict:
     record["tags"] = []
     record.update(kwargs)
     return record
+
+
+# Final output schema after dedup(duplicates): one row per (type, indicator).
+MERGED_FIELDS = [
+    "indicator", "type", "sources", "source_count", "threat_type",
+    "malware_family", "first_seen", "last_seen", "confidence", "tags",
+    "fetched_at",
+]
