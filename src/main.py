@@ -33,9 +33,14 @@ def run() -> list[dict]:
                 continue
             headers["Auth-Key"] = key
         try:
-            raw = fetch(feed["url"], headers=headers)
+            raw = fetch(
+                feed["url"],
+                headers=headers,
+                json_body=feed.get("body"),   # JSON POST (ThreatFox)
+                form_body=feed.get("form"),   # form-encoded POST (MalwareBazaar)
+            )
             Path(f"data/raw/{name}.txt").write_text(raw, encoding="utf-8")  # keep raw copy for debugging
-            records = PARSERS[feed["parser"]](raw, fetched_at)
+            records = PARSERS[feed["parser"]](raw, fetched_at, **feed.get("params", {}))
             log.info("%s: %d indicators", name, len(records))
             all_records.extend(records)
         except Exception:

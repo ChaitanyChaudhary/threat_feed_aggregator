@@ -14,3 +14,17 @@ Pulls IOCs from OSINT feeds, normalizes them into one schema, saves JSON/CSV.
 1. Create `src/parsers/<feed>.py` with `parse(raw, fetched_at) -> list[dict]`
 2. Register it in `src/parsers/__init__.py`
 3. Add an entry in `config/feeds.yaml`
+
+
+# Set 5–10 feeds:
+
+- Feodo Tracker (done)
+- URLhaus (done)
+- Blocklist.de (done)
+- CINS Army (done)
+- Emerging Threats compromised IPs (done)
+- ThreatFox (done)
+- MalwareBazaar
+- OpenPhish
+- Spamhaus DROP
+- OTX (last, since it's the hardest)

@@ -1,5 +1,6 @@
 """Shared cleaning helpers used by all parsers."""
 import ipaddress
+import re
 from datetime import datetime, timezone
 from urllib.parse import urlsplit, urlunsplit
 
@@ -58,3 +59,28 @@ def clean_url(value: str):
     if port:
         netloc += f":{port}"
     return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+
+
+_LABEL = r"(?!-)[a-z0-9-]{1,63}(?<!-)"
+_DOMAIN_RE = re.compile(rf"^(?:{_LABEL}\.)+(?:[a-z]{{2,63}}|xn--[a-z0-9-]{{1,59}})$")
+
+
+def clean_domain(value: str):
+    """Refang, lowercase, strip trailing dot, validate. Returns None if invalid
+    (this also rejects bare IPs, since a TLD can't be all digits)."""
+    v = refang(value).strip().lower().rstrip(".")
+    if len(v) > 253 or not _DOMAIN_RE.match(v):
+        return None
+    return v
+
+
+_HASH_LENGTHS = {32: "md5", 40: "sha1", 64: "sha256"}
+
+
+def clean_hash(value: str):
+    """Return (algorithm, lowercase_hash) for a valid MD5/SHA1/SHA256, else None."""
+    v = value.strip().lower()
+    algo = _HASH_LENGTHS.get(len(v))
+    if algo and re.fullmatch(r"[0-9a-f]+", v):
+        return algo, v
+    return None

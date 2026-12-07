@@ -62,3 +62,48 @@ feeds:
       tags: [strongips, repeat-offender]
       confidence: 70
     enabled: true
+
+  # CINS Army: IPs with poor reputation, scored by CINS sensors (independent source)
+  - name: cins_army
+    url: https://cinsscore.com/list/ci-badguys.txt
+    parser: ip_list
+    params:
+      source: cins_army
+      threat_type: malicious_ip
+      tags: [cins, bad-reputation]
+      confidence: 50
+    enabled: true
+
+  # Emerging Threats (Proofpoint): compromised IPs.
+  # Note: this list is sourced from a third party, so it may overlap with other feeds.
+  - name: emerging_threats_compromised
+    url: https://rules.emergingthreats.net/blockrules/compromised-ips.txt
+    parser: ip_list
+    params:
+      source: emerging_threats
+      threat_type: compromised_host
+      tags: [compromised]
+      confidence: 55
+    enabled: true
+
+  # ThreatFox: IPs, domains, URLs and hashes in one feed. POSTs "body" as JSON.
+  # "days" = how far back (by first_seen) to pull: 1-7.
+  - name: threatfox
+    url: https://threatfox-api.abuse.ch/api/v1/
+    parser: threatfox
+    auth_env: ABUSECH_AUTH_KEY
+    body: {query: get_iocs, days: 3}
+    enabled: true
+
+  # MalwareBazaar: malware sample hashes. Form-encoded POST ("form"), not JSON.
+  # selector "100" = latest 100 samples; "time" = last hour (use for hourly runs).
+  # hash_types: add md5/sha1 to match feeds that only list those (more rows per file).
+  - name: malwarebazaar
+    url: https://mb-api.abuse.ch/api/v1/
+    parser: malwarebazaar
+    auth_env: ABUSECH_AUTH_KEY
+    form: {query: get_recent, selector: "100"}
+    params:
+      hash_types: [sha256]
+    enabled: true
+  
