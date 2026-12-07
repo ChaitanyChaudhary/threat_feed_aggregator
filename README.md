@@ -25,6 +25,6 @@ Pulls IOCs from OSINT feeds, normalizes them into one schema, saves JSON/CSV.
 - Emerging Threats compromised IPs (done)
 - ThreatFox (done)
 - MalwareBazaar (done)
-- OpenPhish
+- OpenPhish (done)
 - Spamhaus DROP
 - Alien Vault OTX (last, since it's the hardest)
