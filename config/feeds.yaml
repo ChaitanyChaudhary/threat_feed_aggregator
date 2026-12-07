@@ -106,4 +106,17 @@ feeds:
     params:
       hash_types: [sha256]
     enabled: true
+
+  # OpenPhish community feed: phishing URLs, one per line, no key.
+  # Updated every 12 hours (polling more often is pointless).
+  # NON-COMMERCIAL USE ONLY: see https://openphish.com/terms.html
+  - name: openphish
+    url: https://raw.githubusercontent.com/openphish/public_feed/main/feed.txt
+    parser: url_list
+    params:
+      source: openphish
+      threat_type: phishing
+      tags: [phishing]
+      confidence: 70
+    enabled: true
   
