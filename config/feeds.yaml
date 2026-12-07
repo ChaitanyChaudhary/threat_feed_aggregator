@@ -7,5 +7,58 @@ feeds:
   - name: urlhaus
     url: https://urlhaus-api.abuse.ch/v1/urls/recent/
     parser: urlhaus
-    auth_env: ABUSECH_AUTH_KEY
+    auth_env: ABUSECH_AUTH_KEY   # env var holding the key (from .env)
+    enabled: true
+
+  # Blocklist.de: plain-text IPs, one per line. Same `source` for all three,
+  # so an IP on several of these lists counts as ONE feed in the confidence score.
+  - name: blocklist_de_ssh
+    url: https://lists.blocklist.de/lists/ssh.txt
+    parser: ip_list
+    params:
+      source: blocklist.de
+      threat_type: ssh_bruteforce
+      tags: [ssh, bruteforce]
+      confidence: 50
+    enabled: true
+
+  - name: blocklist_de_mail
+    url: https://lists.blocklist.de/lists/mail.txt
+    parser: ip_list
+    params:
+      source: blocklist.de
+      threat_type: mail_abuse
+      tags: [mail, spam]
+      confidence: 50
+    enabled: true
+
+  - name: blocklist_de_apache
+    url: https://lists.blocklist.de/lists/apache.txt
+    parser: ip_list
+    params:
+      source: blocklist.de
+      threat_type: web_attack
+      tags: [apache, web]
+      confidence: 50
+    enabled: true
+
+  - name: blocklist_de_bruteforce
+    url: https://lists.blocklist.de/lists/bruteforcelogin.txt
+    parser: ip_list
+    params:
+      source: blocklist.de
+      threat_type: login_bruteforce
+      tags: [bruteforce, web-login]
+      confidence: 50
+    enabled: true
+
+  # Long-term repeat offenders (many attacks over months) -> higher confidence
+  - name: blocklist_de_strongips
+    url: https://lists.blocklist.de/lists/strongips.txt
+    parser: ip_list
+    params:
+      source: blocklist.de
+      threat_type: repeat_attacker
+      tags: [strongips, repeat-offender]
+      confidence: 70
     enabled: true
