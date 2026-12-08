@@ -1,3 +1,11 @@
+# Minimum hours between real fetches of the same feed. Within that time the saved
+# copy in data/raw/ is reused (run `python -m src.main --force` to bypass it).
+# Per-feed "min_interval_hours" overrides the default.
+# max_stale_hours: if a fetch fails, a saved copy up to this old is used instead.
+defaults:
+  min_interval_hours: 1
+  max_stale_hours: 72
+
 feeds:
   - name: feodotracker
     url: https://feodotracker.abuse.ch/downloads/ipblocklist.json
@@ -112,6 +120,7 @@ feeds:
   # NON-COMMERCIAL USE ONLY: see https://openphish.com/terms.html
   - name: openphish
     url: https://raw.githubusercontent.com/openphish/public_feed/main/feed.txt
+    min_interval_hours: 12   # the feed itself only updates every 12 hours
     parser: url_list
     params:
       source: openphish
@@ -127,11 +136,13 @@ feeds:
   - name: spamhaus_drop_v4
     url: https://www.spamhaus.org/drop/drop_v4.json
     parser: spamhaus_drop
+    min_interval_hours: 24   # Spamhaus: once a day is plenty, never more than hourly
     params: {source: spamhaus_drop, confidence: 90}
     enabled: true
   - name: spamhaus_drop_v6
     url: https://www.spamhaus.org/drop/drop_v6.json
     parser: spamhaus_drop
+    min_interval_hours: 24   # Spamhaus: once a day is plenty, never more than hourly
     params: {source: spamhaus_drop, confidence: 90}
     enabled: true
   
