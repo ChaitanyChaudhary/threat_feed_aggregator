@@ -119,4 +119,19 @@ feeds:
       tags: [phishing]
       confidence: 70
     enabled: true
+
+  # Spamhaus DROP: hijacked / criminal NETBLOCKS (type "cidr"), free, JSON Lines.
+  # Terms: credit The Spamhaus Project and keep the date + copyright text with the
+  # data (the raw copy in data/raw keeps it). Do NOT fetch more than once per hour;
+  # once a day is plenty. eDROP is already merged into DROP.
+  - name: spamhaus_drop_v4
+    url: https://www.spamhaus.org/drop/drop_v4.json
+    parser: spamhaus_drop
+    params: {source: spamhaus_drop, confidence: 90}
+    enabled: true
+  - name: spamhaus_drop_v6
+    url: https://www.spamhaus.org/drop/drop_v6.json
+    parser: spamhaus_drop
+    params: {source: spamhaus_drop, confidence: 90}
+    enabled: true
   

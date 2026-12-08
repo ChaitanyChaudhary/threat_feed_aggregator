@@ -17,6 +17,11 @@ def _confidence(group: list[dict], n_sources: int) -> int:
     return min(100, best + BONUS_PER_EXTRA_SOURCE * (n_sources - 1))
 
 
+def sort_records(records: list[dict]) -> None:
+    """Highest confidence first, then by type and indicator (in place)."""
+    records.sort(key=lambda r: (-r["confidence"], r["type"], r["indicator"]))
+
+
 def merge(records: list[dict]) -> list[dict]:
     groups = defaultdict(list)
     for r in records:
@@ -45,5 +50,5 @@ def merge(records: list[dict]) -> list[dict]:
         assert list(row) == MERGED_FIELDS
         merged.append(row)
 
-    merged.sort(key=lambda r: (-r["confidence"], r["type"], r["indicator"]))
+    sort_records(merged)
     return merged

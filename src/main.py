@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 from src.dedupe import merge
 from src.fetch import fetch
 from src.parsers import PARSERS
+from src.ranges import annotate_ranges
 from src.storage import save_csv, save_json
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -47,12 +48,13 @@ def run() -> list[dict]:
             log.exception("%s failed, continuing with other feeds", name)
 
     merged = merge(all_records)
+    in_range = annotate_ranges(merged)  # tag IPs inside listed network ranges
     multi = sum(1 for r in merged if r["source_count"] > 1)
     save_json(merged, "data/output/indicators.json")
     save_csv(merged, "data/output/indicators.csv")
     log.info(
-        "%d raw -> %d unique indicators (%d seen in 2+ feeds)",
-        len(all_records), len(merged), multi,
+        "%d raw -> %d unique indicators (%d seen in 2+ feeds, %d IPs inside listed ranges)",
+        len(all_records), len(merged), multi, in_range,
     )
     return merged
 

@@ -17,7 +17,7 @@ def refang(value: str) -> str:
 
 
 def clean_ip(value: str):
-    """Return a normalized public IP string or None if invalid/private/reserved."""
+    """Return a normalized public IP string, or None if invalid/private/reserved."""
     try:
         ip = ipaddress.ip_address(refang(value))
     except ValueError:
@@ -84,3 +84,17 @@ def clean_hash(value: str):
     if algo and re.fullmatch(r"[0-9a-f]+", v):
         return algo, v
     return None
+
+
+def clean_cidr(value: str):
+    """Normalize a network range ('1.2.3.0/24'). Returns the canonical string or None
+    if invalid, private/reserved or implausibly broad (a bad line must never
+    become a range covering half the internet)."""
+    try:
+        net = ipaddress.ip_network(refang(value), strict=False)
+    except ValueError:
+        return None
+    min_prefix = 8 if net.version == 4 else 16
+    if net.prefixlen < min_prefix or not net.is_global:
+        return None
+    return str(net)
