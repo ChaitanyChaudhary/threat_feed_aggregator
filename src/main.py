@@ -9,7 +9,7 @@ import yaml
 from dotenv import load_dotenv
 
 from src.cache import FeedCache
-from src.dedupe import merge
+from src.db import Store
 from src.fetch import fetch
 from src.parsers import PARSERS
 from src.ranges import annotate_ranges
@@ -20,6 +20,8 @@ log = logging.getLogger("aggregator")
 
 DEFAULT_MIN_INTERVAL_HOURS = 1   # never refetch a feed sooner than this unless the feed says otherwise
 DEFAULT_MAX_STALE_HOURS = 72     # how old a cached copy may be when a fetch fails
+DEFAULT_EXPIRE_AFTER_DAYS = 30   # an indicator stays active this long after a feed last listed it
+
 
 def _download(feed: dict) -> str:
     headers = {}
@@ -40,7 +42,7 @@ def _load_feed(feed, cache, now, force, interval, max_stale):
     """Return (records, how) with how in {"fetched", "cached", "stale"} or None.
 
     Records always carry the time their DATA was fetched, not now: a cached copy
-    must not pretend to be fresh (plain-list feeds use it as last_seen).
+    must not pretend to be fresh.
     """
     name, parser, params = feed["name"], PARSERS[feed["parser"]], feed.get("params", {})
     age = cache.age_hours(name, now)
@@ -83,16 +85,18 @@ def _load_feed(feed, cache, now, force, interval, max_stale):
     return None
 
 
-def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None) -> list[dict]:
+def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None, prune_days=None) -> list[dict]:
     load_dotenv()
     now = now or datetime.now(timezone.utc)
     cfg = yaml.safe_load(Path(config_path).read_text())
     defaults = cfg.get("defaults") or {}
     default_interval = defaults.get("min_interval_hours", DEFAULT_MIN_INTERVAL_HOURS)
     max_stale = defaults.get("max_stale_hours", DEFAULT_MAX_STALE_HOURS)
+    default_expire = defaults.get("expire_after_days", DEFAULT_EXPIRE_AFTER_DAYS)
     cache = FeedCache(data_dir)
 
     all_records: list[dict] = []
+    expire_by_source: dict[str, float] = {}
     stats = Counter()
     for feed in cfg["feeds"]:
         if not feed.get("enabled", True):
@@ -106,24 +110,35 @@ def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None)
         stats[how] += 1
         log.info("%s: %d indicators (%s)", feed["name"], len(records), how)
         all_records.extend(records)
+        ttl = feed.get("expire_after_days", default_expire)
+        for src in {r["source"] for r in records}:  # several feeds can share a source: keep the longest
+            expire_by_source[src] = max(expire_by_source.get(src, 0), ttl)
 
-    merged = merge(all_records)
+    # Persist this run, then build the output from the database (so earlier runs count too)
+    with Store(Path(data_dir) / "threat_intel.db") as store:
+        db = store.record_run(all_records, expire_by_source, default_expire)
+        if prune_days is not None:
+            log.info("db: pruned %d sightings not seen for %s days", store.prune(prune_days, now), prune_days)
+        merged = store.export_active(now)
+        total = store.count()
+
     in_range = annotate_ranges(merged)  # tag IPs inside listed network ranges
     multi = sum(1 for r in merged if r["source_count"] > 1)
     save_json(merged, f"{data_dir}/output/indicators.json")
     save_csv(merged, f"{data_dir}/output/indicators.csv")
-    log.info(
-        "feeds: %d fetched, %d cached, %d stale, %d skipped",
-        stats["fetched"], stats["cached"], stats["stale"], stats["skipped"],
-    )
-    log.info(
-        "%d raw -> %d unique indicators (%d seen in 2+ feeds, %d IPs inside listed ranges)",
-        len(all_records), len(merged), multi, in_range,
-    )
+    log.info("feeds: %d fetched, %d cached, %d stale, %d skipped",
+             stats["fetched"], stats["cached"], stats["stale"], stats["skipped"])
+    log.info("db: %d new, %d updated, %d unchanged sightings (%d stored in total)",
+             db["new"], db["updated"], db["unchanged"], total)
+    log.info("%d raw this run -> %d active indicators (%d seen in 2+ feeds, %d IPs inside listed ranges)",
+             len(all_records), len(merged), multi, in_range)
     return merged
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Threat feed aggregator")
     ap.add_argument("--force", action="store_true", help="ignore the cache and fetch every feed now")
-    run(force=ap.parse_args().force)
+    ap.add_argument("--prune-days", type=float, metavar="N",
+                    help="delete database history not observed for more than N days")
+    args = ap.parse_args()
+    run(force=args.force, prune_days=args.prune_days)

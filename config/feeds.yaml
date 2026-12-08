@@ -1,18 +1,23 @@
 # Minimum hours between real fetches of the same feed. Within that time the saved
 # copy in data/raw/ is reused (run `python -m src.main --force` to bypass it).
 # Per-feed "min_interval_hours" overrides the default.
+# expire_after_days: per-feed override of how long a listing counts. Expired rows leave the
+# output but stay in the database (data/threat_intel.db) until pruned.
 # max_stale_hours: if a fetch fails, a saved copy up to this old is used instead.
 defaults:
   min_interval_hours: 1
   max_stale_hours: 72
+  expire_after_days: 30   # an indicator stays ACTIVE this long after a feed last listed it
 
 feeds:
   - name: feodotracker
+    expire_after_days: 14
     url: https://feodotracker.abuse.ch/downloads/ipblocklist.json
     parser: feodo
     enabled: true
 
   - name: urlhaus
+    expire_after_days: 14
     url: https://urlhaus-api.abuse.ch/v1/urls/recent/
     parser: urlhaus
     auth_env: ABUSECH_AUTH_KEY   # env var holding the key (from .env)
@@ -21,6 +26,7 @@ feeds:
   # Blocklist.de: plain-text IPs, one per line. Same `source` for all three,
   # so an IP on several of these lists counts as ONE feed in the confidence score.
   - name: blocklist_de_ssh
+    expire_after_days: 7
     url: https://lists.blocklist.de/lists/ssh.txt
     parser: ip_list
     params:
@@ -31,6 +37,7 @@ feeds:
     enabled: true
 
   - name: blocklist_de_mail
+    expire_after_days: 7
     url: https://lists.blocklist.de/lists/mail.txt
     parser: ip_list
     params:
@@ -41,6 +48,7 @@ feeds:
     enabled: true
 
   - name: blocklist_de_apache
+    expire_after_days: 7
     url: https://lists.blocklist.de/lists/apache.txt
     parser: ip_list
     params:
@@ -51,6 +59,7 @@ feeds:
     enabled: true
 
   - name: blocklist_de_bruteforce
+    expire_after_days: 7
     url: https://lists.blocklist.de/lists/bruteforcelogin.txt
     parser: ip_list
     params:
@@ -73,6 +82,7 @@ feeds:
 
   # CINS Army: IPs with poor reputation, scored by CINS sensors (independent source)
   - name: cins_army
+    expire_after_days: 7
     url: https://cinsscore.com/list/ci-badguys.txt
     parser: ip_list
     params:
@@ -85,6 +95,7 @@ feeds:
   # Emerging Threats (Proofpoint): compromised IPs.
   # Note: this list is sourced from a third party, so it may overlap with other feeds.
   - name: emerging_threats_compromised
+    expire_after_days: 7
     url: https://rules.emergingthreats.net/blockrules/compromised-ips.txt
     parser: ip_list
     params:
@@ -107,6 +118,7 @@ feeds:
   # selector "100" = latest 100 samples; "time" = last hour (use for hourly runs).
   # hash_types: add md5/sha1 to match feeds that only list those (more rows per file).
   - name: malwarebazaar
+    expire_after_days: 90
     url: https://mb-api.abuse.ch/api/v1/
     parser: malwarebazaar
     auth_env: ABUSECH_AUTH_KEY
@@ -119,6 +131,7 @@ feeds:
   # Updated every 12 hours (polling more often is pointless).
   # NON-COMMERCIAL USE ONLY: see https://openphish.com/terms.html
   - name: openphish
+    expire_after_days: 7
     url: https://raw.githubusercontent.com/openphish/public_feed/main/feed.txt
     min_interval_hours: 12   # the feed itself only updates every 12 hours
     parser: url_list
@@ -134,12 +147,14 @@ feeds:
   # data (the raw copy in data/raw keeps it). Do NOT fetch more than once per hour;
   # once a day is plenty. eDROP is already merged into DROP.
   - name: spamhaus_drop_v4
+    expire_after_days: 3
     url: https://www.spamhaus.org/drop/drop_v4.json
     parser: spamhaus_drop
     min_interval_hours: 24   # Spamhaus: once a day is plenty, never more than hourly
     params: {source: spamhaus_drop, confidence: 90}
     enabled: true
   - name: spamhaus_drop_v6
+    expire_after_days: 3
     url: https://www.spamhaus.org/drop/drop_v6.json
     parser: spamhaus_drop
     min_interval_hours: 24   # Spamhaus: once a day is plenty, never more than hourly
