@@ -33,3 +33,18 @@ def test_overlaps_with_feodo_ip():
     m = {r["indicator"]: r for r in merge(recs)}["45.33.32.156"]
     assert m["sources"] == ["feodotracker", "threatfox"]
     assert m["confidence"] == 100  # best single score 90 + 10 for the extra feed
+
+
+def test_skipped_values_are_logged():
+    import json
+    import unittest
+    with unittest.TestCase().assertLogs("src.parsers.threatfox", "INFO") as cm:
+        parse(RAW, T)
+    text = "\n".join(cm.output)
+    assert "192.168.1.5:80" in text and "abc123" in text and "whatever" in text   # the dropped values are visible
+    bad = {"query_status": "ok", "data": [{"ioc": f"badurl{i}", "ioc_type": "url", "first_seen": "2024-05-02 10:00:00 UTC"}
+                                         for i in range(20)]}
+    with unittest.TestCase().assertLogs("src.parsers.threatfox", "INFO") as cm:
+        parse(json.dumps(bad), T)
+    text = "\n".join(cm.output)
+    assert "skipped 20" in text and "(+15 more)" in text and "badurl4" in text and "badurl5" not in text

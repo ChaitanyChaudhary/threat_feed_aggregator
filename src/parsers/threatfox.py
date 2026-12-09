@@ -12,6 +12,7 @@ import json
 import logging
 from collections import Counter
 
+from src.logutil import preview
 from src.models import make_indicator
 from src.normalize import clean_domain, clean_hash, clean_ip, clean_url, to_iso
 
@@ -32,7 +33,7 @@ def _split_ip_port(ioc: str):
 
 
 def _route(r: dict):
-    """Return (type, indicator, extra_tags) for one record or None to skip it."""
+    """Return (type, indicator, extra_tags) for one record, or None to skip it."""
     ioc, ioc_type = (r.get("ioc") or ""), (r.get("ioc_type") or "")
 
     if ioc_type == "ip:port":
@@ -73,11 +74,13 @@ def parse(raw: str, fetched_at: str) -> list[dict]:
         log.warning("threatfox: query_status=%s", data.get("query_status"))
         return []
 
-    out, skipped = [], Counter()
+    out, skipped, examples = [], Counter(), []
     for r in data.get("data") or []:
         routed = _route(r)
         if not routed:
             skipped[r.get("ioc_type") or "missing"] += 1
+            if len(examples) < 5:
+                examples.append((r.get("ioc_type"), r.get("ioc")))
             continue
         itype, indicator, extra_tags = routed
         tags = list(r.get("tags") or []) + extra_tags  # tags can be null
@@ -96,5 +99,7 @@ def parse(raw: str, fetched_at: str) -> list[dict]:
             )
         )
     if skipped:
-        log.info("threatfox: skipped %d invalid/unsupported IOCs %s", sum(skipped.values()), dict(skipped))
+        n = sum(skipped.values())
+        log.info("threatfox: skipped %d invalid/unsupported IOCs %s; examples: %s",
+                 n, dict(skipped), preview(examples, n))
     return out

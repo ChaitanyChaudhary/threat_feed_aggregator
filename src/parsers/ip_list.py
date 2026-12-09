@@ -9,6 +9,7 @@ Handles: blank lines, '#' / ';' comment lines, inline comments,
 import logging
 import re
 
+from src.logutil import preview
 from src.models import make_indicator
 from src.normalize import clean_ip
 
@@ -27,7 +28,7 @@ def parse(
     tags: list[str] | None = None,
     confidence: int = 50,
 ) -> list[dict]:
-    out, skipped = [], 0
+    out, skipped, examples = [], 0, []
     for line in raw.splitlines():
         line = line.strip()
         if not line or line[0] in "#;":
@@ -35,6 +36,8 @@ def parse(
         ip = clean_ip(_SPLIT.split(line, maxsplit=1)[0])
         if not ip:
             skipped += 1
+            if len(examples) < 5:
+                examples.append(line)
             continue
         out.append(
             make_indicator(
@@ -50,5 +53,5 @@ def parse(
             )
         )
     if skipped:
-        log.info("%s: skipped %d invalid/private lines", source, skipped)
+        log.info("%s: skipped %d invalid/private lines; examples: %s", source, skipped, preview(examples, skipped))
     return out

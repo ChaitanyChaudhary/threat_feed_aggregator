@@ -18,3 +18,12 @@ def test_tags_not_shared_between_records():
     out = parse(RAW, "x", **KW)
     out[0]["tags"].append("mutated")
     assert out[1]["tags"] == ["ssh"]
+
+
+def test_skipped_lines_are_logged():
+    import unittest
+    from src.parsers.ip_list import parse as parse_ip_list
+    with unittest.TestCase().assertLogs("src.parsers.ip_list", "INFO") as cm:
+        out = parse_ip_list("8.8.8.8\n192.168.1.1\nnot-an-ip\n", "2026-01-01T00:00:00+00:00", source="s")
+    text = "\n".join(cm.output)
+    assert len(out) == 1 and "skipped 2" in text and "192.168.1.1" in text and "not-an-ip" in text
