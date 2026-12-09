@@ -35,3 +35,14 @@ def test_same_feed_duplicates_dont_add_bonus():
 def test_type_is_part_of_key():
     recs = [rec("evil.com", "a", 50, None, t="domain"), rec("evil.com", "b", 50, None, t="url")]
     assert len(merge(recs)) == 2
+
+
+def test_ties_are_broken_by_sources_then_recency_then_name():
+    from src.dedupe import sort_records
+    def row(ind, conf, n, last):
+        return {"indicator": ind, "type": "ip", "confidence": conf, "source_count": n, "last_seen": last}
+    rows = [row("b", 100, 1, "2026-01-02T00:00:00+00:00"), row("a", 100, 1, "2026-01-02T00:00:00+00:00"),
+            row("c", 100, 1, "2026-01-03T00:00:00+00:00"), row("d", 100, 2, "2026-01-01T00:00:00+00:00"),
+            row("e", 90, 5, "2026-01-09T00:00:00+00:00"), row("f", 100, 1, None)]
+    sort_records(rows)
+    assert [r["indicator"] for r in rows] == ["d", "c", "a", "b", "f", "e"]

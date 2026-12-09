@@ -115,3 +115,32 @@ def test_pipeline_correlation_can_be_switched_off():
 def test_clean_weights():
     assert m._clean_weights({"a": 0.5, "b": "x", "c": -1, "d": True, "e": 1, "f": 0}) == {"a": 0.5, "e": 1.0, "f": 0.0}
     assert m._clean_weights(None) == {}
+
+
+def test_tenant_platforms_keep_tenant_hosts_but_skip_the_platform_itself():
+    recs = [rec("http://evil-shop.weebly.com/a"), rec("http://weebly.com/a"), rec("http://www.weebly.com/a"),
+            rec("https://bitmrr.gitbook.io/x"), rec("http://195.178.110.200.sslip.io/x")]
+    assert sorted(r["indicator"] for r in derive_host_indicators(recs)) == \
+        ["195.178.110.200.sslip.io", "bitmrr.gitbook.io", "evil-shop.weebly.com"]
+    mine = [rec("http://a.mytenant.example/x"), rec("http://mytenant.example/x")]
+    assert [r["indicator"] for r in derive_host_indicators(mine, extra_tenant_platforms=["MyTenant.example"])] \
+        == ["a.mytenant.example"]
+
+
+def test_utility_and_provider_domains_are_skipped():
+    recs = [rec("http://httpbin.org/ip"), rec("http://eu.httpbin.org/ip"), rec("https://api.ipify.org/"),
+            rec("http://ifconfig.me/ip"), rec("https://docs.google.com/x"), rec("https://s3.amazonaws.com/b/k")]
+    assert derive_host_indicators(recs) == []
+
+
+def test_rule_changes_apply_without_refetch_and_nothing_derived_is_stored():
+    from src.db import Store
+    with tempfile.TemporaryDirectory() as tmp, mock.patch("src.main.fetch", side_effect=fake(PAYLOADS, [])):
+        data = f"{tmp}/data"
+        on = m.run(config_path=_write(tmp), data_dir=data, now=T0)
+        assert {"domain"} <= {r["type"] for r in on}
+        with Store(Path(data) / "threat_intel.db") as s:
+            assert s.count() == 4                                    # 3 URLs + 1 IP; the derived rows are not stored
+        off = m.run(config_path=_write(tmp, correlation={"url_hosts": False}), data_dir=data, now=T0 + timedelta(hours=1))
+        assert {r["type"] for r in off} == {"url", "ip"}             # derived rows vanish at once, none left behind
+        assert next(r for r in off if r["type"] == "ip")["sources"] == ["ipsrc"]

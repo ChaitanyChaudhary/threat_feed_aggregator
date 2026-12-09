@@ -114,3 +114,25 @@ def test_weights_scale_confidence_at_export_only():
         assert s.export_active(T0, {"a": 2})[0]["confidence"] == 100               # clamped to 100
         assert s.export_active(T0, {"a": 0, "b": 0})[0]["confidence"] == 10        # both 0, +10 for 2 sources
         assert s.conn.execute("SELECT confidence FROM sightings WHERE source='a'").fetchone() == (80,)  # raw score kept
+
+
+def test_v1_database_loses_stored_derived_rows_on_upgrade():
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "old.db"
+        with Store(path) as s:
+            s.record_run([rec("1.1.1.1", tags=["derived:url-host"]), rec("2.2.2.2", tags=["x"])])
+            s.conn.execute("PRAGMA user_version = 1")               # pretend the old version wrote it
+        with Store(path) as s:
+            assert [r[0] for r in s.conn.execute("SELECT indicator FROM sightings")] == ["2.2.2.2"]
+            assert s.conn.execute("PRAGMA user_version").fetchone() == (2,)
+
+
+def test_export_derives_host_indicators_from_active_urls_only():
+    from src.correlate import derive_host_indicators
+    with tempfile.TemporaryDirectory() as tmp, Store(Path(tmp) / "t.db") as s:
+        s.record_run([rec("http://evil.example.com/a", source="u", t="url", conf=80)], {"u": 3})
+        got = {(r["type"], r["indicator"]): r for r in s.export_active(T0, {"u": 0.5}, derive_host_indicators)}
+        assert set(got) == {("url", "http://evil.example.com/a"), ("domain", "evil.example.com")}
+        assert got[("url", "http://evil.example.com/a")]["confidence"] == 40       # 80 x weight
+        assert got[("domain", "evil.example.com")]["confidence"] == 20             # 80 x factor 0.5 x weight 0.5
+        assert s.export_active(T0 + 5 * D, derive=derive_host_indicators) == []    # URL expired -> its host is gone too
