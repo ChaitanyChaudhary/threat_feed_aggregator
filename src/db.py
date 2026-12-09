@@ -141,8 +141,13 @@ class Store:
                 stats["updated" if changed else "unchanged"] += 1
         return stats
 
-    def export_active(self, now: datetime) -> list[dict]:
-        """Merged view of every indicator that some source listed within its expiry window."""
+    def export_active(self, now: datetime, weights: dict | None = None) -> list[dict]:
+        """Merged view of every indicator that some source listed within its expiry window.
+
+        weights: {source: multiplier} applied to that source's confidence before merging
+        (1.0 = unchanged). The database keeps the raw feed score, so changing a weight in
+        the config takes effect immediately, without refetching anything."""
+        weights = weights or {}
         records = []
         rows = self.conn.execute(
             "SELECT type, indicator, source, threat_type, malware_family, first_seen, last_seen,"
@@ -154,7 +159,8 @@ class Store:
             records.append({
                 "indicator": ind, "type": t, "source": src, "threat_type": tt,
                 "malware_family": fam, "first_seen": first, "last_seen": last,
-                "confidence": conf, "tags": json.loads(tags), "fetched_at": lo,
+                "confidence": max(0, min(100, round(conf * weights.get(src, 1.0)))),
+                "tags": json.loads(tags), "fetched_at": lo,
             })
         return merge(records)
 

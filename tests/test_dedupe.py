@@ -1,0 +1,37 @@
+from src.dedupe import merge
+from src.models import make_indicator
+
+
+def rec(ind, source, conf, first, last=None, family=None, tags=(), t="ip"):
+    return make_indicator(indicator=ind, type=t, source=source, threat_type="botnet_c2",
+                          malware_family=family, first_seen=first, last_seen=last,
+                          confidence=conf, tags=list(tags), fetched_at="2026-01-01T00:00:00+00:00")
+
+
+def test_merge_across_sources():
+    recs = [
+        rec("45.33.32.156", "feodotracker", 80, "2024-05-01T00:00:00+00:00", "2024-05-20T00:00:00+00:00", "Emotet", ["Emotet", "US"]),
+        rec("45.33.32.156", "threatfox",    60, "2024-04-15T00:00:00+00:00", "2024-05-25T00:00:00+00:00", "Emotet", ["emotet"]),
+        rec("8.8.4.4", "feodotracker", 50, "2024-04-02T00:00:00+00:00"),
+    ]
+    out = {r["indicator"]: r for r in merge(recs)}
+    assert len(out) == 2
+    m = out["45.33.32.156"]
+    assert m["sources"] == ["feodotracker", "threatfox"] and m["source_count"] == 2
+    assert m["first_seen"].startswith("2024-04-15")   # earliest
+    assert m["last_seen"].startswith("2024-05-25")    # latest
+    assert m["confidence"] == 90                      # best 80 + 10 bonus
+    assert m["malware_family"] == "Emotet"
+    assert set(m["tags"]) == {"Emotet", "US", "emotet"}
+    assert out["8.8.4.4"]["confidence"] == 50
+
+
+def test_same_feed_duplicates_dont_add_bonus():
+    recs = [rec("1.1.1.1", "feodotracker", 80, None), rec("1.1.1.1", "feodotracker", 80, None)]
+    m = merge(recs)
+    assert len(m) == 1 and m[0]["source_count"] == 1 and m[0]["confidence"] == 80
+
+
+def test_type_is_part_of_key():
+    recs = [rec("evil.com", "a", 50, None, t="domain"), rec("evil.com", "b", 50, None, t="url")]
+    assert len(merge(recs)) == 2

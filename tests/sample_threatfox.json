@@ -1,0 +1,10 @@
+{"query_status":"ok","data":[
+ {"id":"1","ioc":"45.33.32.156:443","ioc_type":"ip:port","threat_type":"botnet_cc","malware":"win.cobalt_strike","malware_printable":"Cobalt Strike","confidence_level":90,"first_seen":"2024-05-01 10:00:00 UTC","last_seen":null,"tags":["CobaltStrike"]},
+ {"id":"2","ioc":"192.168.1.5:80","ioc_type":"ip:port","threat_type":"botnet_cc","malware_printable":"X","confidence_level":75,"first_seen":"2024-05-01 10:00:00 UTC","tags":null},
+ {"id":"3","ioc":"Evil.Example.COM","ioc_type":"domain","threat_type":"payload_delivery","malware":"unknown","malware_printable":"Unknown malware","confidence_level":75,"first_seen":"2024-05-02 08:30:00 UTC","last_seen":"2024-05-03 09:00:00 UTC","tags":null},
+ {"id":"4","ioc":"http://Host.Example.net/Bad.exe","ioc_type":"url","threat_type":"payload_delivery","malware_printable":"Emotet","confidence_level":100,"first_seen":"2024-05-02 09:00:00 UTC","tags":["exe"]},
+ {"id":"5","ioc":"D41D8CD98F00B204E9800998ECF8427E","ioc_type":"md5_hash","threat_type":"payload","malware_printable":"Emotet","confidence_level":50,"first_seen":"2024-05-02 10:00:00 UTC","tags":[]},
+ {"id":"6","ioc":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","ioc_type":"sha256_hash","threat_type":"payload","malware_printable":"Emotet","first_seen":"2024-05-02 10:00:00 UTC","tags":null},
+ {"id":"7","ioc":"abc123","ioc_type":"sha256_hash","threat_type":"payload","first_seen":"2024-05-02 10:00:00 UTC"},
+ {"id":"8","ioc":"whatever","ioc_type":"weird_type","threat_type":"x","first_seen":"2024-05-02 10:00:00 UTC"}
+]}

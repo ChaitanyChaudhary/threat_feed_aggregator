@@ -9,7 +9,29 @@ defaults:
   max_stale_hours: 72
   expire_after_days: 30   # an indicator stays ACTIVE this long after a feed last listed it
 
+# Reliability multiplier per SOURCE (the "sources" value in the output; one source can span several
+# feeds, e.g. blocklist.de). Applied to that source's confidence at export time: 1.0 = unchanged,
+# 0.7 = trust it 30% less. Unlisted sources count as 1.0. These are starting estimates, not
+# measurements: tune them as you learn how often each feed is wrong.
+source_weights:
+  feodotracker: 1.0
+  spamhaus_drop: 1.0
+  threatfox: 1.0
+  malwarebazaar: 1.0
+  urlhaus: 1.0
+  openphish: 0.9
+  emerging_threats: 0.8
+  cins_army: 0.8
+  blocklist.de: 0.7       # crowd-reported (fail2ban users), so it can contain false positives
+
+# URL indicators also yield their host as a domain / IP indicator (see src/correlate.py).
+correlation:
+  url_hosts: true            # set false to switch this off
+  confidence_factor: 0.5     # derived confidence = the URL's confidence x this (weaker evidence)
+  extra_ignore_domains: []   # shared-hosting domains to skip, added to the built-in list
+
 feeds:
+  # NOTE: abuse.ch says this dataset has been empty since Operation Endgame, so expect 0 indicators.
   - name: feodotracker
     expire_after_days: 14
     url: https://feodotracker.abuse.ch/downloads/ipblocklist.json
@@ -129,7 +151,7 @@ feeds:
 
   # OpenPhish community feed: phishing URLs, one per line, no key.
   # Updated every 12 hours (polling more often is pointless).
-  # NON-COMMERCIAL USE ONLY: see https://openphish.com/terms.html
+  # NON-COMMERCIAL USE ONLY: see https://openphish.com/phishing_feeds.html
   - name: openphish
     expire_after_days: 7
     url: https://raw.githubusercontent.com/openphish/public_feed/main/feed.txt

@@ -1,0 +1,10 @@
+# OpenPhish sample
+http://Phish-Site.example.com/Login/index.php?id=Ab1#frag
+
+https://secure-bank.example.net/verify
+hxxps://defanged[.]example.org/a
+javascript:alert(1)
+not a url
+http://203.0.113.9/x
+HTTP://Evil-Host.example.com/Payload.exe
+https://secure-bank.example.net/verify

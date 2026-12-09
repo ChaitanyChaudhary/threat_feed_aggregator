@@ -1,0 +1,7 @@
+{"cidr":"1.10.16.0/20","sblid":"SBL256894","rir":"apnic"}
+{"cidr":"45.33.32.0/24","sblid":"SBL111111","rir":"arin"}
+{"cidr":"192.168.0.0/16","sblid":"SBL999999","rir":"arin"}
+{"cidr":"0.0.0.0/0","sblid":"SBL000001"}
+{"cidr":"not-a-cidr","sblid":"SBL000002"}
+{"cidr":"8.8.4.0/24","sblid":"SBL333333","rir":"arin"}
+{"type":"metadata","timestamp":1735689600,"size":300,"records":6,"copyright":"(c) 2026 The Spamhaus Project SLU","terms":"https://www.spamhaus.org/drop/terms/"}

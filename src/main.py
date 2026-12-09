@@ -9,6 +9,7 @@ import yaml
 from dotenv import load_dotenv
 
 from src.cache import FeedCache
+from src.correlate import derive_host_indicators
 from src.db import Store
 from src.fetch import fetch
 from src.parsers import PARSERS
@@ -21,6 +22,17 @@ log = logging.getLogger("aggregator")
 DEFAULT_MIN_INTERVAL_HOURS = 1   # never refetch a feed sooner than this unless the feed says otherwise
 DEFAULT_MAX_STALE_HOURS = 72     # how old a cached copy may be when a fetch fails
 DEFAULT_EXPIRE_AFTER_DAYS = 30   # an indicator stays active this long after a feed last listed it
+
+
+def _clean_weights(raw) -> dict[str, float]:
+    """Keep only sensible {source: number >= 0} entries; warn about the rest."""
+    weights = {}
+    for source, w in (raw or {}).items():
+        if isinstance(w, (int, float)) and not isinstance(w, bool) and w >= 0:
+            weights[str(source)] = float(w)
+        else:
+            log.warning("source_weights: ignoring %r: %r (must be a number >= 0)", source, w)
+    return weights
 
 
 def _download(feed: dict) -> str:
@@ -93,6 +105,8 @@ def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None,
     default_interval = defaults.get("min_interval_hours", DEFAULT_MIN_INTERVAL_HOURS)
     max_stale = defaults.get("max_stale_hours", DEFAULT_MAX_STALE_HOURS)
     default_expire = defaults.get("expire_after_days", DEFAULT_EXPIRE_AFTER_DAYS)
+    weights = _clean_weights(cfg.get("source_weights"))
+    corr = cfg.get("correlation") or {}
     cache = FeedCache(data_dir)
 
     all_records: list[dict] = []
@@ -114,12 +128,22 @@ def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None,
         for src in {r["source"] for r in records}:  # several feeds can share a source: keep the longest
             expire_by_source[src] = max(expire_by_source.get(src, 0), ttl)
 
+    # Cross-type correlation: URL hosts become domain / IP indicators
+    if corr.get("url_hosts", True):
+        derived = derive_host_indicators(
+            all_records,
+            confidence_factor=corr.get("confidence_factor", 0.5),
+            extra_ignore_domains=corr.get("extra_ignore_domains") or [],
+        )
+        log.info("correlation: %d host indicators derived from URLs", len(derived))
+        all_records.extend(derived)
+
     # Persist this run, then build the output from the database (so earlier runs count too)
     with Store(Path(data_dir) / "threat_intel.db") as store:
         db = store.record_run(all_records, expire_by_source, default_expire)
         if prune_days is not None:
             log.info("db: pruned %d sightings not seen for %s days", store.prune(prune_days, now), prune_days)
-        merged = store.export_active(now)
+        merged = store.export_active(now, weights)
         total = store.count()
 
     in_range = annotate_ranges(merged)  # tag IPs inside listed network ranges

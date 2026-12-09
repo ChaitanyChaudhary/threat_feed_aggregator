@@ -1,0 +1,6 @@
+{"query_status":"ok","urls":[
+ {"id":"1","url":"http://Evil-Host.example.com/Payload.exe","url_status":"online","host":"evil-host.example.com","date_added":"2024-05-01 10:00:00 UTC","threat":"malware_download","tags":["elf","Mozi"]},
+ {"id":"2","url":"hxxp://bad[.]example.net/a.sh","url_status":"offline","date_added":"2024-05-02 11:30:00 UTC","threat":"malware_download","tags":null},
+ {"id":"3","url":"javascript:alert(1)","url_status":"online","date_added":"2024-05-02 11:30:00 UTC","threat":"malware_download","tags":null},
+ {"id":"4","url":"http://203.0.113.9:8080/x","url_status":"online","date_added":"2024-05-03 12:00:00 UTC","threat":"malware_download","tags":["32-bit"]}
+]}
