@@ -68,6 +68,7 @@ def _collapse(records: list[dict]) -> dict:
                 "threat_type": r["threat_type"], "malware_family": r["malware_family"],
                 "first_seen": first, "last_seen": last, "observed": obs,
                 "confidence": r["confidence"] or 0, "tags": list(dict.fromkeys(r["tags"] or [])),
+                "expire_days": r.get("expire_days"),   # set per feed by main.py
             }
         else:
             g["first_seen"], g["last_seen"] = min(g["first_seen"], first), max(g["last_seen"], last)
@@ -76,6 +77,8 @@ def _collapse(records: list[dict]) -> dict:
             g["threat_type"] = g["threat_type"] or r["threat_type"]
             g["malware_family"] = g["malware_family"] or r["malware_family"]
             g["tags"] = list(dict.fromkeys(g["tags"] + list(r["tags"] or [])))
+            if r.get("expire_days") is not None:   # listed by several feeds: the longest expiry wins
+                g["expire_days"] = max(g["expire_days"] or 0, r["expire_days"])
     return groups
 
 
@@ -111,7 +114,9 @@ class Store:
         with self.conn:  # one transaction: all or nothing
             for g in _collapse(records).values():
                 key = (g["type"], g["indicator"], g["source"])
-                expire = ttl.get(g["source"], default_expire_days)
+                # Expiry comes from the FEED(S) that listed it in this run (record level), so feeds that
+                # share one source can still differ; fall back to a per-source map, then the default.
+                expire = g["expire_days"] if g["expire_days"] is not None else ttl.get(g["source"], default_expire_days)
                 old = self.conn.execute(
                     "SELECT threat_type, malware_family, first_seen, last_seen, first_observed,"
                     " last_observed, times_seen, confidence, tags FROM sightings"

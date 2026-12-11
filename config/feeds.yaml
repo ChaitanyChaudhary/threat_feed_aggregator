@@ -1,6 +1,3 @@
-independence_groups:
-  - [blocklist.de, emerging_threats]
-
 # Minimum hours between real fetches of the same feed. Within that time the saved
 # copy in data/raw/ is reused (run `python -m src.main --force` to bypass it).
 # Per-feed "min_interval_hours" overrides the default.
@@ -27,6 +24,12 @@ source_weights:
   cins_army: 0.8
   blocklist.de: 0.7       # crowd-reported (fail2ban users), so it can contain false positives
 
+# Sources that are NOT independent of each other count as ONE source for the +10 "seen in 2+ feeds"
+# bonus (they still all appear in "sources"). About 70% of the Emerging Threats list is also on
+# Blocklist.de, so they probably draw on related data.
+independence_groups:
+  - [blocklist.de, emerging_threats]
+
 # URL indicators also yield their host as a domain / IP indicator (see src/correlate.py).
 correlation:
   url_hosts: true            # set false to switch this off
@@ -34,7 +37,6 @@ correlation:
   extra_ignore_domains: []   # shared-hosting domains to skip, added to the built-in list
 
 feeds:
-  # NOTE: abuse.ch says this dataset has been empty since Operation Endgame, so expect 0 indicators.
   - name: feodotracker
     expire_after_days: 14
     url: https://feodotracker.abuse.ch/downloads/ipblocklist.json
@@ -95,6 +97,7 @@ feeds:
     enabled: true
 
   # Long-term repeat offenders (many attacks over months) -> higher confidence
+  # Long-term repeat offenders: keeps the 30-day default on purpose (the other lists use 3 days).
   - name: blocklist_de_strongips
     url: https://lists.blocklist.de/lists/strongips.txt
     parser: ip_list
@@ -107,7 +110,7 @@ feeds:
 
   # CINS Army: IPs with poor reputation, scored by CINS sensors (independent source)
   - name: cins_army
-    expire_after_days: 5
+    expire_after_days: 3
     url: https://cinsscore.com/list/ci-badguys.txt
     parser: ip_list
     params:
@@ -120,7 +123,7 @@ feeds:
   # Emerging Threats (Proofpoint): compromised IPs.
   # Note: this list is sourced from a third party, so it may overlap with other feeds.
   - name: emerging_threats_compromised
-    expire_after_days: 7
+    expire_after_days: 3
     url: https://rules.emergingthreats.net/blockrules/compromised-ips.txt
     parser: ip_list
     params:
@@ -133,6 +136,7 @@ feeds:
   # ThreatFox: IPs, domains, URLs and hashes in one feed. POSTs "body" as JSON.
   # "days" = how far back (by first_seen) to pull: 1-7.
   - name: threatfox
+    expire_after_days: 14
     url: https://threatfox-api.abuse.ch/api/v1/
     parser: threatfox
     auth_env: ABUSECH_AUTH_KEY

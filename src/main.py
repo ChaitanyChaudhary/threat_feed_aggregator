@@ -122,7 +122,6 @@ def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None,
     cache = FeedCache(data_dir)
 
     all_records: list[dict] = []
-    expire_by_source: dict[str, float] = {}
     stats = Counter()
     for feed in cfg["feeds"]:
         if not feed.get("enabled", True):
@@ -137,8 +136,8 @@ def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None,
         log.info("%s: %d indicators (%s)", feed["name"], len(records), how)
         all_records.extend(records)
         ttl = feed.get("expire_after_days", default_expire)
-        for src in {r["source"] for r in records}:  # several feeds can share a source: keep the longest
-            expire_by_source[src] = max(expire_by_source.get(src, 0), ttl)
+        for r in records:
+            r["expire_days"] = ttl  # per feed; db.py keeps the longest among the feeds that listed an indicator
 
     # Cross-type correlation (URL hosts -> domain / IP indicators) is computed when the output is
     # built, from the ACTIVE stored URLs, so rule changes apply at once and nothing derived is stored.
@@ -156,7 +155,7 @@ def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None,
 
     # Persist this run, then build the output from the database (so earlier runs count too)
     with Store(Path(data_dir) / "threat_intel.db") as store:
-        db = store.record_run(all_records, expire_by_source, default_expire)
+        db = store.record_run(all_records, None, default_expire)
         if prune_days is not None:
             log.info("db: pruned %d sightings not seen for %s days", store.prune(prune_days, now), prune_days)
         merged = store.export_active(now, weights, derive, groups)

@@ -147,7 +147,7 @@ sqlite3 data/threat_intel.db "select indicator, count(*) from sightings where ty
 | `feeds[].params` | Passed to the parser (`source`, `threat_type`, `tags`, `confidence`, ...) |
 | `feeds[].auth_env` | Environment variable holding the feed's `Auth-Key` |
 | `feeds[].body` / `form` | JSON or form-encoded POST body |
-| `feeds[].min_interval_hours` / `expire_after_days` | Per-feed overrides |
+| `feeds[].min_interval_hours` / `expire_after_days` | Per-feed overrides. If several feeds list the same indicator, the longest expiry among them applies |
 | `feeds[].enabled` | `false` to switch a feed off |
 
 **Adding a plain IP or URL list needs no code**: add a `feeds` entry with `parser: ip_list` or `url_list` and a `params.source` name.

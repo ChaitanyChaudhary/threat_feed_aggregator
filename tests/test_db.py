@@ -143,3 +143,18 @@ def test_export_passes_independence_groups_through():
         s.record_run([rec(source="a", conf=60), rec(source="b", conf=40)])
         assert s.export_active(T0)[0]["confidence"] == 70
         assert s.export_active(T0, independence_groups=[["a", "b"]])[0]["confidence"] == 60
+
+
+def test_expiry_is_per_feed_even_when_feeds_share_a_source():
+    with tempfile.TemporaryDirectory() as tmp, Store(Path(tmp) / "t.db") as s:
+        def with_ttl(r, days):
+            r["expire_days"] = days
+            return r
+        s.record_run([with_ttl(rec("1.1.1.1", source="shared"), 3),                       # only on the short-lived list
+                      with_ttl(rec("2.2.2.2", source="shared"), 3),
+                      with_ttl(rec("2.2.2.2", source="shared"), 30),                      # also on the long-lived list
+                      rec("3.3.3.3", source="shared")], default_expire_days=7)            # no feed value: default
+        ids = lambda days: {r["indicator"] for r in s.export_active(T0 + days * D)}
+        assert ids(2) == {"1.1.1.1", "2.2.2.2", "3.3.3.3"}
+        assert ids(5) == {"2.2.2.2", "3.3.3.3"}                                           # 1.1.1.1 expired after 3 days
+        assert ids(10) == {"2.2.2.2"}                                                     # 3.3.3.3 expired after 7 days

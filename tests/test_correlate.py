@@ -149,3 +149,19 @@ def test_rule_changes_apply_without_refetch_and_nothing_derived_is_stored():
 def test_clean_groups():
     assert m._clean_groups([["a", "b"], ["x"], "ab", ["c", 3], ["d", "e", "f"]]) == [["a", "b"], ["d", "e", "f"]]
     assert m._clean_groups(None) == []
+
+
+def test_feeds_sharing_a_source_keep_their_own_expiry():
+    def feed(name, url, days):
+        return {"name": name, "url": url, "parser": "ip_list", "min_interval_hours": 0, "expire_after_days": days,
+                "params": {"source": "shared", "threat_type": "x", "tags": [], "confidence": 50}}
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "feeds.yaml"
+        path.write_text(yaml.safe_dump({"defaults": {}, "feeds": [feed("short", "https://x/s.txt", 3),
+                                                                   feed("long", "https://x/l.txt", 30)]}))
+        def go(short, long, now):
+            with mock.patch("src.main.fetch", side_effect=fake({"https://x/s.txt": short, "https://x/l.txt": long}, [])):
+                return {r["indicator"] for r in m.run(config_path=str(path), data_dir=f"{tmp}/data", now=now)}
+        assert go("1.1.1.1\n2.2.2.2\n", "2.2.2.2\n", T0) == {"1.1.1.1", "2.2.2.2"}
+        # five days later neither feed lists them any more: the 3-day-only IP is gone, the 30-day one stays
+        assert go("9.9.9.9\n", "9.9.9.9\n", T0 + timedelta(days=5)) == {"2.2.2.2", "9.9.9.9"}
