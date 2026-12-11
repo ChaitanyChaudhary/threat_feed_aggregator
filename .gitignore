@@ -4,3 +4,5 @@ data/raw/
 data/output/
 .venv/
 data/*.db
+
+ExtraLogFiles/

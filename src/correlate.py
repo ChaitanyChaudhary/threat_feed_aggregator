@@ -8,10 +8,16 @@ Derived indicators are WEAKER evidence than a direct listing (the URL is bad, th
 whole host may not be), so:
   * confidence = the URL's confidence x confidence_factor (default 0.5)
   * they are tagged "derived:url-host"
-  * hosts on big shared platforms (github.com, cloudfront.net, ...) are skipped,
-    because blocking those would be wrong. The list is a heuristic: extend it via
-    `correlation.extra_ignore_domains` in config/feeds.yaml.
-  * if the SAME source already lists that host directly, the direct record wins.
+  * if the SAME source already lists that host directly, the direct record wins
+  * shared platforms need care and come in two kinds:
+      NEVER_DERIVE   path-based or provider endpoints (github.com, google.com, httpbin.org,
+                     URL shorteners, ...): the host says nothing about the attacker, so the
+                     domain AND everything under it is skipped.
+      TENANT         platforms where each customer gets its own subdomain (weebly.com,
+                     gitbook.io, cloudfront.net, ...): "evil.weebly.com" IS meaningful, but
+                     "weebly.com" itself is not, so only the platform's own host is skipped.
+    Both lists are heuristics: extend them via `correlation.extra_ignore_domains` and
+    `correlation.extra_tenant_platforms` in config/feeds.yaml.
 The source name stays the original feed's, so a host listed by two different
 feeds (one as a URL host, one directly) still counts as two sources.
 """
@@ -23,30 +29,44 @@ from src.normalize import clean_domain, clean_ip
 
 DERIVED_TAG = "derived:url-host"
 
-DEFAULT_IGNORE_DOMAINS = frozenset({
-    # code / file hosting
-    "github.com", "githubusercontent.com", "github.io", "gitlab.com", "gitlab.io", "bitbucket.org",
-    "sourceforge.net", "dropbox.com", "dropboxusercontent.com", "box.com", "mega.nz", "mediafire.com",
-    "wetransfer.com", "archive.org", "pastebin.com", "paste.ee", "hastebin.com",
-    # big platforms and their CDNs
+NEVER_DERIVE_DOMAINS = frozenset({
+    # code / file hosting (the attacker is identified by the path, not the host)
+    "github.com", "githubusercontent.com", "gitlab.com", "bitbucket.org", "sourceforge.net",
+    "dropbox.com", "dropboxusercontent.com", "box.com", "mega.nz", "mediafire.com", "wetransfer.com",
+    "archive.org", "pastebin.com", "paste.ee", "hastebin.com",
+    # big platforms and provider endpoints
     "google.com", "googleapis.com", "googleusercontent.com", "googledrive.com", "gstatic.com",
-    "microsoft.com", "live.com", "office.com", "outlook.com", "sharepoint.com", "windows.net",
-    "azurewebsites.net", "azureedge.net", "amazonaws.com", "cloudfront.net", "cloudflare.com",
-    "apple.com", "icloud.com", "adobe.com", "youtube.com", "youtu.be",
+    "microsoft.com", "live.com", "office.com", "outlook.com", "windows.net", "amazonaws.com",
+    "cloudflare.com", "apple.com", "icloud.com", "adobe.com", "youtube.com", "youtu.be",
     # messaging / social
     "discord.com", "discordapp.com", "telegram.org", "t.me", "whatsapp.com", "facebook.com",
     "instagram.com", "twitter.com", "x.com",
-    # free site / app hosting
-    "wordpress.com", "blogspot.com", "wixsite.com", "weebly.com", "squarespace.com", "herokuapp.com",
-    "netlify.app", "vercel.app", "firebaseapp.com", "web.app", "glitch.me", "repl.co", "workers.dev",
-    "pages.dev", "r2.dev", "ngrok.io", "ngrok-free.app",
     # URL shorteners
     "bit.ly", "tinyurl.com", "goo.gl", "t.co", "ow.ly", "cutt.ly", "is.gd",
+    # legitimate utility services that malware calls (e.g. to look up its own IP)
+    "httpbin.org", "ipify.org", "ifconfig.me", "icanhazip.com", "ipinfo.io", "ip-api.com",
+    "ipapi.co", "myexternalip.com", "wtfismyip.com", "ipecho.net",
+})
+
+TENANT_PLATFORMS = frozenset({
+    "wordpress.com", "blogspot.com", "wixsite.com", "weebly.com", "squarespace.com", "herokuapp.com",
+    "netlify.app", "vercel.app", "firebaseapp.com", "web.app", "glitch.me", "repl.co", "workers.dev",
+    "pages.dev", "r2.dev", "ngrok.io", "ngrok-free.app", "trycloudflare.com", "github.io", "gitlab.io",
+    "azurewebsites.net", "azureedge.net", "cloudfront.net", "sharepoint.com", "gitbook.io", "framer.app",
+    "wasmer.app", "craftum.io", "square.site", "godaddysites.com", "mypinata.cloud", "cdn-website.com",
+    "sslip.io", "nip.io",
 })
 
 
-def _is_ignored(host: str, ignore: frozenset) -> bool:
-    return any(host == d or host.endswith("." + d) for d in ignore)
+def _under(host: str, domains) -> bool:
+    return any(host == d or host.endswith("." + d) for d in domains)
+
+
+def _skip_host(host: str, never: frozenset, tenants: frozenset) -> bool:
+    if _under(host, never):
+        return True
+    # a tenant platform's OWN host (the bare domain or www.) says nothing; a tenant's subdomain does
+    return any(host == t or host == "www." + t for t in tenants)
 
 
 def _earliest(values):
@@ -59,8 +79,11 @@ def _latest(values):
     return max(values, key=datetime.fromisoformat) if values else None
 
 
-def derive_host_indicators(records, *, confidence_factor=0.5, extra_ignore_domains=()) -> list[dict]:
-    ignore = DEFAULT_IGNORE_DOMAINS | {d.strip().strip(".").lower() for d in extra_ignore_domains}
+def derive_host_indicators(records, *, confidence_factor=0.5, extra_ignore_domains=(),
+                           extra_tenant_platforms=()) -> list[dict]:
+    clean = lambda items: {d.strip().strip(".").lower() for d in items}
+    never = NEVER_DERIVE_DOMAINS | clean(extra_ignore_domains)
+    tenants = TENANT_PLATFORMS | clean(extra_tenant_platforms)
     direct = {(r["type"], r["indicator"], r["source"]) for r in records}
     groups: dict = {}
     for r in records:
@@ -77,7 +100,7 @@ def derive_host_indicators(records, *, confidence_factor=0.5, extra_ignore_domai
             itype, indicator = "ip", ip
         else:
             domain = clean_domain(host)
-            if not domain or _is_ignored(domain, ignore):
+            if not domain or _skip_host(domain, never, tenants):
                 continue
             itype, indicator = "domain", domain
         key = (itype, indicator, r["source"])

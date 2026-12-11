@@ -136,3 +136,10 @@ def test_export_derives_host_indicators_from_active_urls_only():
         assert got[("url", "http://evil.example.com/a")]["confidence"] == 40       # 80 x weight
         assert got[("domain", "evil.example.com")]["confidence"] == 20             # 80 x factor 0.5 x weight 0.5
         assert s.export_active(T0 + 5 * D, derive=derive_host_indicators) == []    # URL expired -> its host is gone too
+
+
+def test_export_passes_independence_groups_through():
+    with tempfile.TemporaryDirectory() as tmp, Store(Path(tmp) / "t.db") as s:
+        s.record_run([rec(source="a", conf=60), rec(source="b", conf=40)])
+        assert s.export_active(T0)[0]["confidence"] == 70
+        assert s.export_active(T0, independence_groups=[["a", "b"]])[0]["confidence"] == 60

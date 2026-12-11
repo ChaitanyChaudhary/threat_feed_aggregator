@@ -46,3 +46,17 @@ def test_ties_are_broken_by_sources_then_recency_then_name():
             row("e", 90, 5, "2026-01-09T00:00:00+00:00"), row("f", 100, 1, None)]
     sort_records(rows)
     assert [r["indicator"] for r in rows] == ["d", "c", "a", "b", "f", "e"]
+
+
+def test_independence_groups_count_as_one_source_for_the_bonus():
+    from src.dedupe import merge
+    recs = [make_indicator(indicator="1.1.1.1", type="ip", source=s, confidence=c, fetched_at="x")
+            for s, c in [("a", 60), ("b", 40), ("c", 30)]]
+    plain = merge(recs)[0]
+    assert plain["confidence"] == 80 and plain["source_count"] == 3          # 60 + 2 x 10
+    grouped = merge(recs, [["a", "b"]])[0]
+    assert grouped["confidence"] == 70                                       # a+b count once: 60 + 1 x 10
+    assert grouped["source_count"] == 3 and grouped["sources"] == ["a", "b", "c"]   # still listed in full
+    assert merge(recs[:2], [["a", "b"]])[0]["confidence"] == 60              # only grouped sources: no bonus at all
+    assert merge(recs, [["a", "b", "c"]])[0]["confidence"] == 60
+    assert merge(recs, [["x", "y"]])[0]["confidence"] == 80                  # unrelated group changes nothing

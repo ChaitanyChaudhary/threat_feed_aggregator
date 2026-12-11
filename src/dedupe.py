@@ -11,18 +11,26 @@ def _most_common(values):
     return Counter(values).most_common(1)[0][0] if values else None
 
 
-def _confidence(group: list[dict], n_sources: int) -> int:
-    """Highest single-feed confidence, +10 for each additional independent feed, capped at 100."""
+def _confidence(group: list[dict], n_independent: int) -> int:
+    """Highest single-feed confidence, +10 for each additional INDEPENDENT feed, capped at 100."""
     best = max((r["confidence"] or 0) for r in group)
-    return min(100, best + BONUS_PER_EXTRA_SOURCE * (n_sources - 1))
+    return min(100, best + BONUS_PER_EXTRA_SOURCE * (n_independent - 1))
 
 
 def sort_records(records: list[dict]) -> None:
-    """Highest confidence first, then by type and indicator (in place)."""
-    records.sort(key=lambda r: (-r["confidence"], r["type"], r["indicator"]))
+    """Highest confidence first. Ties (many rows hit 100) are broken by number of sources,
+    then most recently seen, then name. Stable sorts, least important key first."""
+    records.sort(key=lambda r: (r["type"], r["indicator"]))
+    records.sort(key=lambda r: r["last_seen"] or "", reverse=True)
+    records.sort(key=lambda r: r["source_count"], reverse=True)
+    records.sort(key=lambda r: r["confidence"], reverse=True)
 
 
-def merge(records: list[dict]) -> list[dict]:
+def merge(records: list[dict], independence_groups=None) -> list[dict]:
+    """independence_groups: lists of source names that are NOT independent of each other
+    (e.g. [["blocklist.de", "emerging_threats"]]). Sources in one group count as a single
+    source for the confidence bonus; `sources` and `source_count` still show every feed."""
+    group_of = {src: ("group", i) for i, grp in enumerate(independence_groups or []) for src in grp}
     groups = defaultdict(list)
     for r in records:
         groups[(r["type"], r["indicator"])].append(r)
@@ -43,7 +51,7 @@ def merge(records: list[dict]) -> list[dict]:
             "malware_family": _most_common(r["malware_family"] for r in group),
             "first_seen": min(firsts) if firsts else None,  # earliest sighting anywhere
             "last_seen": max(lasts) if lasts else None,     # latest sighting anywhere
-            "confidence": _confidence(group, len(sources)),
+            "confidence": _confidence(group, len({group_of.get(x, x) for x in sources})),
             "tags": tags,
             "fetched_at": max(r["fetched_at"] for r in group),
         }

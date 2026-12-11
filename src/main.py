@@ -35,6 +35,17 @@ def _clean_weights(raw) -> dict[str, float]:
     return weights
 
 
+def _clean_groups(raw) -> list[list[str]]:
+    """Keep only groups that are a list of at least two source names; warn about the rest."""
+    groups = []
+    for g in raw or []:
+        if isinstance(g, list) and len(g) >= 2 and all(isinstance(x, str) for x in g):
+            groups.append(list(g))
+        else:
+            log.warning("independence_groups: ignoring %r (need a list of 2+ source names)", g)
+    return groups
+
+
 def _download(feed: dict) -> str:
     headers = {}
     if feed.get("auth_env"):
@@ -106,6 +117,7 @@ def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None,
     max_stale = defaults.get("max_stale_hours", DEFAULT_MAX_STALE_HOURS)
     default_expire = defaults.get("expire_after_days", DEFAULT_EXPIRE_AFTER_DAYS)
     weights = _clean_weights(cfg.get("source_weights"))
+    groups = _clean_groups(cfg.get("independence_groups"))
     corr = cfg.get("correlation") or {}
     cache = FeedCache(data_dir)
 
@@ -128,23 +140,29 @@ def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None,
         for src in {r["source"] for r in records}:  # several feeds can share a source: keep the longest
             expire_by_source[src] = max(expire_by_source.get(src, 0), ttl)
 
-    # Cross-type correlation: URL hosts become domain / IP indicators
+    # Cross-type correlation (URL hosts -> domain / IP indicators) is computed when the output is
+    # built, from the ACTIVE stored URLs, so rule changes apply at once and nothing derived is stored.
+    derive, derived_counts = None, []
     if corr.get("url_hosts", True):
-        derived = derive_host_indicators(
-            all_records,
-            confidence_factor=corr.get("confidence_factor", 0.5),
-            extra_ignore_domains=corr.get("extra_ignore_domains") or [],
-        )
-        log.info("correlation: %d host indicators derived from URLs", len(derived))
-        all_records.extend(derived)
+        def derive(records):
+            out = derive_host_indicators(
+                records,
+                confidence_factor=corr.get("confidence_factor", 0.5),
+                extra_ignore_domains=corr.get("extra_ignore_domains") or [],
+                extra_tenant_platforms=corr.get("extra_tenant_platforms") or [],
+            )
+            derived_counts.append(len(out))
+            return out
 
     # Persist this run, then build the output from the database (so earlier runs count too)
     with Store(Path(data_dir) / "threat_intel.db") as store:
         db = store.record_run(all_records, expire_by_source, default_expire)
         if prune_days is not None:
             log.info("db: pruned %d sightings not seen for %s days", store.prune(prune_days, now), prune_days)
-        merged = store.export_active(now, weights)
+        merged = store.export_active(now, weights, derive, groups)
         total = store.count()
+    if derived_counts:
+        log.info("correlation: %d host indicators derived from active URL indicators", derived_counts[-1])
 
     in_range = annotate_ranges(merged)  # tag IPs inside listed network ranges
     multi = sum(1 for r in merged if r["source_count"] > 1)

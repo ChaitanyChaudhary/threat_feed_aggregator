@@ -18,9 +18,10 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from src.correlate import DERIVED_TAG
 from src.dedupe import merge
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2   # v2: derived host indicators are recomputed on export, not stored
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sightings (
     type           TEXT    NOT NULL,
@@ -84,7 +85,11 @@ class Store:
         self.conn = sqlite3.connect(str(path))
         if self.conn.execute("PRAGMA user_version").fetchone()[0] > SCHEMA_VERSION:
             raise RuntimeError("database was created by a newer version of this tool")
+        version = self.conn.execute("PRAGMA user_version").fetchone()[0]
         self.conn.executescript(_SCHEMA)
+        if version < 2:  # drop derived rows stored by v1; they are rebuilt (under current rules) on export
+            with self.conn:
+                self.conn.execute("DELETE FROM sightings WHERE tags LIKE ?", (f"%{DERIVED_TAG}%",))
         self.conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def __enter__(self):
@@ -141,12 +146,17 @@ class Store:
                 stats["updated" if changed else "unchanged"] += 1
         return stats
 
-    def export_active(self, now: datetime, weights: dict | None = None) -> list[dict]:
+    def export_active(self, now: datetime, weights: dict | None = None, derive=None,
+                      independence_groups=None) -> list[dict]:
         """Merged view of every indicator that some source listed within its expiry window.
 
         weights: {source: multiplier} applied to that source's confidence before merging
         (1.0 = unchanged). The database keeps the raw feed score, so changing a weight in
-        the config takes effect immediately, without refetching anything."""
+        the config takes effect immediately, without refetching anything.
+
+        derive: optional function(records) -> extra records (URL-host indicators). It runs on the
+        ACTIVE records, before weights, so derived rows follow their URLs' expiry and the
+        correlation rules apply immediately, with nothing derived stored in the database."""
         weights = weights or {}
         records = []
         rows = self.conn.execute(
@@ -159,10 +169,14 @@ class Store:
             records.append({
                 "indicator": ind, "type": t, "source": src, "threat_type": tt,
                 "malware_family": fam, "first_seen": first, "last_seen": last,
-                "confidence": max(0, min(100, round(conf * weights.get(src, 1.0)))),
+                "confidence": conf,
                 "tags": json.loads(tags), "fetched_at": lo,
             })
-        return merge(records)
+        if derive:
+            records = records + derive(records)
+        for r in records:
+            r["confidence"] = max(0, min(100, round(r["confidence"] * weights.get(r["source"], 1.0))))
+        return merge(records, independence_groups)
 
     def prune(self, older_than_days: float, now: datetime) -> int:
         """Delete sightings not observed for more than N days. Returns rows deleted."""

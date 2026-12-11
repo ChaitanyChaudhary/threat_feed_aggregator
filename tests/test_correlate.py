@@ -144,3 +144,8 @@ def test_rule_changes_apply_without_refetch_and_nothing_derived_is_stored():
         off = m.run(config_path=_write(tmp, correlation={"url_hosts": False}), data_dir=data, now=T0 + timedelta(hours=1))
         assert {r["type"] for r in off} == {"url", "ip"}             # derived rows vanish at once, none left behind
         assert next(r for r in off if r["type"] == "ip")["sources"] == ["ipsrc"]
+
+
+def test_clean_groups():
+    assert m._clean_groups([["a", "b"], ["x"], "ab", ["c", 3], ["d", "e", "f"]]) == [["a", "b"], ["d", "e", "f"]]
+    assert m._clean_groups(None) == []

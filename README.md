@@ -1,38 +1,37 @@
 # Threat Feed Aggregator
 
-A small Python tool that pulls indicators of compromise (IOCs) from public OSINT threat feeds, cleans and
-normalizes them into one schema, remembers them across runs in SQLite, scores them and exports JSON/CSV.
+A small Python tool that pulls indicators of compromise (IOCs) from public OSINT threat feeds, cleans and normalizes them into one schema, remembers them across runs in SQLite, scores them and exports JSON/CSV.
 
 Built as a learning project for the threat-intelligence field. Everything here is **advisory data, not a verdict**:
 see [Limitations](#limitations-and-responsible-use).
 
 ## What it does
 
-- Pulls **14 feed endpoints** from 9 sources covering IPs, URLs, domains, file hashes and network ranges.
-- **Normalizes** everything into one schema (refangs `hxxp://`, validates IPs, lowercases hosts and hashes, drops private/reserved addresses).
-- **Deduplicates and merges** by `(type, indicator)`: one row per indicator listing every source that reported it.
-- **Remembers history** in SQLite: `first_seen`/`last_seen` accumulate across runs, stale indicators age out per feed.
-- **Scores confidence** from each feed's own score, a per-source reliability weight, and how many independent feeds agree.
-- **Correlates across types**: URL hosts become domain/IP indicators; IPs inside a listed network range (Spamhaus DROP) are flagged.
-- **Respects the feeds**: per-feed fetch intervals, a local cache, retries with backoff, and a fallback to older data when a feed is down.
+- Pulls **14 feed endpoints** from 9 sources covering IPs, URLs, domains, file hashes and network ranges
+- **Normalizes** everything into one schema (refangs `hxxp://`, validates IPs, lowercases hosts and hashes, drops private/reserved addresses)
+- **Deduplicates and merges** by `(type, indicator)`: one row per indicator listing every source that reported it
+- **Remembers history** in SQLite: `first_seen`/`last_seen` accumulate across runs, stale indicators age out per feed
+- **Scores confidence** from each feed's own score, a per-source reliability weight and how many independent feeds agree
+- **Correlates across types**: URL hosts become domain/IP indicators; IPs inside a listed network range (Spamhaus DROP) are flagged
+- **Respects the feeds**: per-feed fetch intervals, a local cache, retries with backoff and a fallback to older data when a feed is down
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    CFG[config/feeds.yaml] --> LOAD
-    subgraph LOAD [per feed]
+    CFG[config/feeds.yaml] --> FEED
+    subgraph FEED [for each feed]
         direction TB
         CACHE{cache fresh?} -- yes --> RAW[(data/raw copy)]
         CACHE -- no --> HTTP[fetch.py<br/>GET / POST, retries]
-        HTTP --> PARSE[parsers/*<br/>normalized records]
-        PARSE --> RAW
+        HTTP --> RAW
+        RAW --> PARSE[parsers/*<br/>normalized records]
     end
-    RAW --> PARSE2[parse cached or fresh copy]
-    LOAD --> CORR[correlate.py<br/>URL host to domain / IP]
-    CORR --> DB[(SQLite<br/>data/threat_intel.db)]
-    DB --> EXPORT[export active indicators<br/>source weights + merge]
-    EXPORT --> RANGES[ranges.py<br/>IP inside listed CIDR]
+    FEED --> DB[(SQLite<br/>data/threat_intel.db)]
+    DB --> ACTIVE[active sightings<br/>not yet expired]
+    ACTIVE --> CORR[correlate.py<br/>URL host to domain / IP]
+    CORR --> MERGE[source weights<br/>+ merge + confidence]
+    MERGE --> RANGES[ranges.py<br/>IP inside listed CIDR]
     RANGES --> OUT[data/output<br/>indicators.json / .csv]
 ```
 
@@ -54,9 +53,10 @@ flowchart LR
 
 1. **Fetch or reuse.** If a feed was fetched more recently than its `min_interval_hours`, the saved copy is reused. Otherwise it is downloaded. A response that fails to parse never replaces the good cached copy; it is saved as `data/raw/<feed>.failed.txt`. If a download fails, a copy up to `max_stale_hours` old is used instead.
 2. **Parse and normalize** into records with the schema below. Cached data keeps the time it was really fetched, so old data never looks fresh.
-3. **Correlate.** Each URL indicator also produces its host as a domain or IP indicator, at reduced confidence and tagged `derived:url-host`. Hosts on big shared platforms (GitHub, cloud CDNs, URL shorteners, ...) are skipped.
-4. **Store.** Each `(type, indicator, source)` is upserted into SQLite. Dates only move outward (`first_seen` earliest, `last_seen` latest); descriptive fields follow the newest observation.
-5. **Export.** Indicators whose source last listed them within its `expire_after_days` are active. They are merged across sources and scored, IPs inside listed ranges are tagged and the result is written to JSON and CSV.
+3. **Store.** Each `(type, indicator, source)` is upserted into SQLite. Dates only move outward (`first_seen` earliest, `last_seen` latest); descriptive fields follow the newest observation.
+4. **Build the output.** Sightings whose source last listed them within its `expire_after_days` are active. From the active URL indicators the tool derives their hosts as domain or IP indicators at reduced confidence, tagged `derived:url-host`. Source weights are applied, everything is merged across sources and scored, IPs inside listed ranges are tagged and the result is written to JSON and CSV.
+
+Derived host indicators are recomputed on every run and never stored, so a change to the skip rules takes effect immediately and expired URLs take their derived hosts with them. Two kinds of shared platform are handled: path-based or provider domains (GitHub, Google, URL shorteners, IP-lookup services) are skipped entirely, while tenant platforms (Weebly, GitBook, CloudFront, ...) keep their tenant subdomains (`evil.weebly.com`) but not the platform's own host.
 
 ### Confidence model
 
@@ -64,13 +64,13 @@ All scores are heuristics (0-100), not probabilities.
 
 1. Each feed supplies a base score (ThreatFox gives its own; other feeds use a per-feed placeholder set in the parser or in `params`).
 2. The **source weight** from `source_weights` multiplies it (1.0 = unchanged).
-3. The indicator's score is the **best** single-source score **+10 for each additional independent source**, capped at 100. Several lists from the same source (e.g. Blocklist.de's five lists) count once.
+3. The indicator's score is the **best** single-source score **+10 for each additional independent source**, capped at 100. Several lists from the same source (e.g. Blocklist.de's five lists) count once and so do sources you declare in `independence_groups` (feeds that clearly draw on the same data).
 4. **Derived host indicators** use the URL's score x `confidence_factor` (default 0.5), because a bad URL does not prove the whole host is bad.
 5. An IP **inside a listed range** gets +5 per range-listing source that has not already listed that IP directly (`RANGE_BONUS` in `src/ranges.py`).
 
 ## Output schema
 
-One row per `(type, indicator)`, sorted by confidence.
+One row per `(type, indicator)`, sorted by confidence, then number of sources, then most recently seen.
 
 | Field | Meaning |
 |---|---|
@@ -139,7 +139,10 @@ sqlite3 data/threat_intel.db "select indicator, count(*) from sightings where ty
 | `defaults.max_stale_hours` | How old a saved copy may be when a fetch fails (default 72) |
 | `defaults.expire_after_days` | How long an indicator stays active after a feed last listed it (default 30) |
 | `source_weights` | Reliability multiplier per source name (unlisted = 1.0) |
-| `correlation.url_hosts` / `confidence_factor` / `extra_ignore_domains` | URL-host correlation switch, strength and extra shared-hosting domains to skip |
+| `independence_groups` | Lists of source names that are not independent of each other; each group counts as one source for the +10 confidence bonus |
+| `correlation.url_hosts` / `confidence_factor` | Switch URL-host correlation off, and how much weaker derived confidence is (default 0.5) |
+| `correlation.extra_ignore_domains` | Extra domains to skip entirely, including everything under them |
+| `correlation.extra_tenant_platforms` | Extra platforms where only the platform's own host is skipped, not tenant subdomains |
 | `feeds[].name`, `url`, `parser` | Required for every feed |
 | `feeds[].params` | Passed to the parser (`source`, `threat_type`, `tags`, `confidence`, ...) |
 | `feeds[].auth_env` | Environment variable holding the feed's `Auth-Key` |
@@ -158,7 +161,7 @@ The `data/` folder is git-ignored so downloaded data is not republished by accid
 
 | Source | Provides | Notes |
 |---|---|---|
-| [abuse.ch](https://abuse.ch/) [Feodo Tracker](https://feodotracker.abuse.ch/) | Botnet C2 IPs | CC0 under abuse.ch's terms. abuse.ch states the dataset has been empty since Operation Endgame |
+| [abuse.ch](https://abuse.ch/) [Feodo Tracker](https://feodotracker.abuse.ch/) | Botnet C2 IPs | CC0 under abuse.ch's terms |
 | abuse.ch [URLhaus](https://urlhaus.abuse.ch/) | Malware URLs | Free under fair use; commercial use has conditions |
 | abuse.ch [ThreatFox](https://threatfox.abuse.ch/) | IPs, domains, URLs, hashes | Free under fair use; commercial use has conditions |
 | abuse.ch [MalwareBazaar](https://bazaar.abuse.ch/) | Malware sample hashes | Free under fair use; commercial use has conditions |
