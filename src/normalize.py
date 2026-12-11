@@ -44,6 +44,10 @@ def to_iso(ts):
     return None
 
 
+# ws/wss: WebSocket C2 channels do appear as URL IOCs (e.g. ThreatFox)
+URL_SCHEMES = ("http", "https", "ftp", "ws", "wss")
+
+
 def clean_url(value: str):
     """Refang, validate scheme/host, lowercase scheme + host. Path/query stay
     case-sensitive. Returns None if it doesn't look like a real URL."""
@@ -53,7 +57,7 @@ def clean_url(value: str):
         port = parts.port
     except ValueError:
         return None
-    if parts.scheme not in ("http", "https", "ftp") or not host:
+    if parts.scheme not in URL_SCHEMES or not host:
         return None
     netloc = f"[{host}]" if ":" in host else host  # IPv6 literal
     if port:

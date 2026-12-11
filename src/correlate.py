@@ -46,6 +46,12 @@ NEVER_DERIVE_DOMAINS = frozenset({
     # legitimate utility services that malware calls (e.g. to look up its own IP)
     "httpbin.org", "ipify.org", "ifconfig.me", "icanhazip.com", "ipinfo.io", "ip-api.com",
     "ipapi.co", "myexternalip.com", "wtfismyip.com", "ipecho.net",
+    # public blockchain RPC endpoints (abused by malware, but legitimate shared infrastructure)
+    "1rpc.io", "mevblocker.io",
+    # shared file storage (one host serves many customers; the bucket is in the path)
+    "backblazeb2.com",
+    # more URL shorteners
+    "spoo.me", "goo.su",
 })
 
 TENANT_PLATFORMS = frozenset({
@@ -54,7 +60,8 @@ TENANT_PLATFORMS = frozenset({
     "pages.dev", "r2.dev", "ngrok.io", "ngrok-free.app", "trycloudflare.com", "github.io", "gitlab.io",
     "azurewebsites.net", "azureedge.net", "cloudfront.net", "sharepoint.com", "gitbook.io", "framer.app",
     "wasmer.app", "craftum.io", "square.site", "godaddysites.com", "mypinata.cloud", "cdn-website.com",
-    "sslip.io", "nip.io",
+    "sslip.io", "nip.io", "bolt.host", "screenconnect.com", "edgeone.dev", "pastehtml.dev", "b-cdn.net",
+    "weeblysite.com", "duckdns.org", "mybluehost.me",
 })
 
 

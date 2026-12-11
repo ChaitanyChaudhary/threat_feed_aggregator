@@ -165,3 +165,11 @@ def test_feeds_sharing_a_source_keep_their_own_expiry():
         assert go("1.1.1.1\n2.2.2.2\n", "2.2.2.2\n", T0) == {"1.1.1.1", "2.2.2.2"}
         # five days later neither feed lists them any more: the 3-day-only IP is gone, the 30-day one stays
         assert go("9.9.9.9\n", "9.9.9.9\n", T0 + timedelta(days=5)) == {"2.2.2.2", "9.9.9.9"}
+
+
+def test_services_seen_in_real_data_are_skipped_and_more_tenants_are_kept():
+    shared = [rec("https://1rpc.io/eth"), rec("https://rpc.mevblocker.io/"), rec("https://f005.backblazeb2.com/file/b/x"),
+              rec("https://spoo.me/abc"), rec("https://goo.su/xyz")]
+    assert derive_host_indicators(shared) == []
+    tenants = [rec("https://colis.bolt.host/"), rec("https://acme.screenconnect.com/"), rec("https://bolt.host/")]
+    assert sorted(r["indicator"] for r in derive_host_indicators(tenants)) == ["acme.screenconnect.com", "colis.bolt.host"]
