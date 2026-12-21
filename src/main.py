@@ -2,7 +2,7 @@ import argparse
 import logging
 import os
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import yaml
@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from src.cache import FeedCache
 from src.correlate import derive_host_indicators
 from src.db import Store
-from src.fetch import fetch
+from src.fetch import fetch, fetch_paginated
 from src.parsers import PARSERS
 from src.ranges import annotate_ranges
 from src.storage import save_csv, save_json
@@ -46,13 +46,21 @@ def _clean_groups(raw) -> list[list[str]]:
     return groups
 
 
-def _download(feed: dict) -> str:
+def _download(feed: dict, now: datetime) -> str:
     headers = {}
     if feed.get("auth_env"):
         key = os.getenv(feed["auth_env"])
         if not key:
             raise RuntimeError(f"{feed['auth_env']} not set in .env")
-        headers["Auth-Key"] = key
+        headers[feed.get("auth_header", "Auth-Key")] = key   # OTX uses X-OTX-API-KEY
+    if feed.get("paginate") is not None:                      # paged JSON API (OTX)
+        params = dict(feed.get("query") or {})
+        if feed.get("since_days"):
+            params["modified_since"] = (now - timedelta(days=feed["since_days"])).isoformat(timespec="seconds")
+        return fetch_paginated(
+            feed["url"], headers=headers, params=params,
+            max_pages=(feed["paginate"] or {}).get("max_pages", 10),
+        )
     return fetch(
         feed["url"],
         headers=headers,
@@ -85,7 +93,7 @@ def _load_feed(feed, cache, now, force, interval, max_stale):
     # 2) fetch + parse; only a copy that parses is allowed into the cache
     raw = None
     try:
-        raw = _download(feed)
+        raw = _download(feed, now)
         stamp = now.isoformat()
         records = parser(raw, stamp, **params)
     except Exception as e:

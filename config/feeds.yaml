@@ -23,6 +23,7 @@ source_weights:
   emerging_threats: 0.8
   cins_army: 0.8
   blocklist.de: 0.7       # crowd-reported (fail2ban users), so it can contain false positives
+  otx: 0.6                # community-submitted and unvetted
 
 # Sources that are NOT independent of each other count as ONE source for the +10 "seen in 2+ feeds"
 # bonus (they still all appear in "sources"). About 70% of the Emerging Threats list is also on
@@ -188,5 +189,21 @@ feeds:
     parser: spamhaus_drop
     min_interval_hours: 24   # Spamhaus: once a day is plenty, never more than hourly
     params: {source: spamhaus_drop, confidence: 90}
+    enabled: true
+
+  # AlienVault OTX: community "pulses" you are SUBSCRIBED to (no subscriptions = no data).
+  # Needs a free API key in .env as OTX_API_KEY. `paginate` follows the API's "next" links;
+  # since_days asks only for pulses modified in the last N days; max_pages x limit caps the volume.
+  - name: otx
+    url: https://otx.alienvault.com/api/v1/pulses/subscribed
+    parser: otx
+    auth_env: OTX_API_KEY
+    auth_header: X-OTX-API-KEY
+    query: {limit: 50}
+    since_days: 14
+    paginate: {max_pages: 10}
+    min_interval_hours: 6
+    expire_after_days: 14
+    params: {source: otx, confidence: 40}
     enabled: true
   

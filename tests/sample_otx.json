@@ -1,0 +1,28 @@
+{"count": 3, "next": null, "results": [
+ {"id": "p1", "name": "Sample botnet pulse", "modified": "2026-12-10T10:00:00.000Z",
+  "tags": ["botnet", "c2", "x", "y"], "malware_families": ["Emotet"], "adversary": "APT-X", "TLP": "white",
+  "indicators": [
+   {"indicator": "45.33.32.156", "type": "IPv4", "created": "2026-12-01T00:00:00.000Z", "expiration": null, "is_active": 1, "role": "command_and_control"},
+   {"indicator": "192.168.1.5", "type": "IPv4", "created": "2026-12-01T00:00:00", "expiration": null, "is_active": 1},
+   {"indicator": "Evil.Example.com", "type": "domain", "created": "2026-12-02T00:00:00", "expiration": null, "is_active": 1},
+   {"indicator": "host.evil.example.org", "type": "hostname", "created": "2026-12-02T00:00:00", "is_active": 1},
+   {"indicator": "http://Bad.Example.net/Payload.exe", "type": "URL", "created": "2026-12-03T00:00:00", "is_active": 1},
+   {"indicator": "E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855", "type": "FileHash-SHA256", "is_active": 1},
+   {"indicator": "d41d8cd98f00b204e9800998ecf8427e", "type": "FileHash-MD5", "is_active": 1},
+   {"indicator": "abcd1234", "type": "FileHash-PEHASH", "is_active": 1},
+   {"indicator": "a@b.example.com", "type": "email", "is_active": 1},
+   {"indicator": "CVE-2024-0001", "type": "CVE", "is_active": 1},
+   {"indicator": "8.8.4.4", "type": "IPv4", "is_active": 0},
+   {"indicator": "1.1.1.1", "type": "IPv4", "expiration": "2020-01-01T00:00:00.000Z", "is_active": 1},
+   {"indicator": "9.9.9.9", "type": "IPv4", "expiration": "01/01/20", "is_active": 1},
+   {"indicator": "9.9.9.10", "type": "IPv4", "expiration": "2099-01-01T00:00:00", "is_active": 1}
+  ]},
+ {"id": "p2", "name": "Private pulse", "TLP": "red", "modified": "2026-12-10T10:00:00.000Z",
+  "indicators": [{"indicator": "2.2.2.2", "type": "IPv4", "is_active": 1}]},
+ {"id": "p3", "name": "Plain pulse", "modified": "2026-12-09T08:00:00.000Z", "tags": [], "malware_families": [], "adversary": "",
+  "more_indicators": true,
+  "indicators": [
+   {"indicator": "45.33.32.156", "type": "IPv4", "is_active": 1},
+   {"indicator": "2606:4700:4700:0000:0000:0000:0000:1111", "type": "IPv6", "is_active": 1}
+  ]}
+]}

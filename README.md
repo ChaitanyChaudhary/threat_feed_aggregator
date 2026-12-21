@@ -7,7 +7,7 @@ see [Limitations](#limitations-and-responsible-use).
 
 ## What it does
 
-- Pulls **14 feed endpoints** from 9 sources covering IPs, URLs, domains, file hashes and network ranges
+- Pulls **15 feed endpoints** from 10 sources covering IPs, URLs, domains, file hashes and network ranges
 - **Normalizes** everything into one schema (refangs `hxxp://`, validates IPs, lowercases hosts and hashes, drops private/reserved addresses)
 - **Deduplicates and merges** by `(type, indicator)`: one row per indicator listing every source that reported it
 - **Remembers history** in SQLite: `first_seen`/`last_seen` accumulate across runs, stale indicators age out per feed
@@ -38,9 +38,9 @@ flowchart LR
 | Module | Role |
 |---|---|
 | `src/main.py` | Orchestrates a run; command-line options |
-| `src/fetch.py` | HTTP GET, JSON POST and form POST with timeouts and retries |
+| `src/fetch.py` | HTTP GET (including paginated APIs), JSON POST and form POST with timeouts and retries |
 | `src/cache.py` | Saves each feed's last good response and its fetch time |
-| `src/parsers/` | One parser per feed *type*: `feodo`, `urlhaus`, `threatfox`, `malwarebazaar`, `spamhaus_drop`, plus generic `ip_list` and `url_list` driven purely by config |
+| `src/parsers/` | One parser per feed *type*: `feodo`, `urlhaus`, `threatfox`, `malwarebazaar`, `spamhaus_drop`, `otx`, plus generic `ip_list` and `url_list` driven purely by config |
 | `src/normalize.py` | `clean_ip`, `clean_url`, `clean_domain`, `clean_hash`, `clean_cidr`, `refang`, `to_iso` |
 | `src/models.py` | The record schemas |
 | `src/correlate.py` | Derives domain/IP indicators from URL hosts |
@@ -114,6 +114,7 @@ python -m src.main
 ```
 
 The abuse.ch feeds (URLhaus, ThreatFox, MalwareBazaar) need a free Auth-Key from the abuse.ch Authentication Portal.
+AlienVault OTX needs a free API key in `OTX_API_KEY`, and it only returns pulses your account is **subscribed** to, so subscribe to a few reputable authors or groups on the OTX website first.
 Feeds whose key is missing are skipped with a warning; everything else still runs. **Never commit `.env`.**
 
 | Command | Effect |
@@ -147,6 +148,8 @@ sqlite3 data/threat_intel.db "select indicator, count(*) from sightings where ty
 | `feeds[].params` | Passed to the parser (`source`, `threat_type`, `tags`, `confidence`, ...) |
 | `feeds[].auth_env` | Environment variable holding the feed's `Auth-Key` |
 | `feeds[].body` / `form` | JSON or form-encoded POST body |
+| `feeds[].auth_header` | Header name for the key (default `Auth-Key`; OTX uses `X-OTX-API-KEY`) |
+| `feeds[].query` / `since_days` / `paginate` | For paged JSON APIs: query parameters, "only items modified in the last N days" and `max_pages` |
 | `feeds[].min_interval_hours` / `expire_after_days` | Per-feed overrides. If several feeds list the same indicator, the longest expiry among them applies |
 | `feeds[].enabled` | `false` to switch a feed off |
 
@@ -156,7 +159,7 @@ For a new format, write `src/parsers/<name>.py` with `parse(raw, fetched_at, **p
 ## Data sources and credits
 
 This tool only *consumes* public feeds; **all data belongs to its providers**. Please follow each provider's terms,
-credit them where required and check the current terms before using this for anything beyond personal learning.
+credit them where required, and check the current terms before using this for anything beyond personal learning.
 The `data/` folder is git-ignored so downloaded data is not republished by accident.
 
 | Source | Provides | Notes |
@@ -169,6 +172,7 @@ The `data/` folder is git-ignored so downloaded data is not republished by accid
 | [CINS Army](https://cinsarmy.com/) (Sentinel IPS) | Poor-reputation IPs | Free list; see their site for terms |
 | [Emerging Threats](https://rules.emergingthreats.net/blockrules/compromised-ips.txt) (Proofpoint) | Compromised IPs | Sourced from a third party; check the Emerging Threats licensing notes |
 | [OpenPhish](https://openphish.com/phishing_feeds.html) community feed | Phishing URLs | **Non-commercial use only**; also on [GitHub](https://github.com/openphish/public_feed) |
+| [AlienVault OTX](https://otx.alienvault.com/) (LevelBlue) | Community pulses: IPs, domains, URLs, hashes | Free account and API key; see the [OTX terms](https://otx.alienvault.com/terms/). Community-submitted and unvetted |
 | [Spamhaus DROP](https://www.spamhaus.org/drop/) | Hijacked / criminal network ranges | Free; **credit The Spamhaus Project** and keep the date and copyright text with the data |
 
 - **abuse.ch:** see the [Terms of Use](https://abuse.ch/terms-of-use/). abuse.ch is operated by abuse.ch AG with Spamhaus Technology as primary licensee. Under those terms, commercial use of URLhaus, ThreatFox and MalwareBazaar has conditions (for example contributing data); this project is non-commercial.
@@ -181,12 +185,12 @@ The `data/` folder is git-ignored so downloaded data is not republished by accid
 - **False positives exist.** Crowd-reported lists (Blocklist.de) can be poisoned; dynamic IPs get reused; derived host indicators can hit compromised legitimate sites. The shared-hosting skip list is a heuristic.
 - **Scores are heuristics.** Confidence values and source weights are starting estimates, not measured accuracy.
 - **Not independent.** Some feeds source data from others, so "seen in 2+ feeds" is weaker than it looks. Weights help; they do not remove this.
+- **Community data.** OTX pulses are submitted by anyone and are unvetted; they get a low base confidence and a 0.6 weight and only IP, domain, URL and hash indicators are used.
 - **Windowed feeds.** URLhaus, ThreatFox and MalwareBazaar queries return only recent data, so coverage depends on how often the tool runs.
 - **Local time and clocks.** All timestamps are UTC.
 
 ## Roadmap
 
-- AlienVault OTX (needs pagination and a subscribed-pulse account)
 - Spamhaus ASN-DROP (ASN indicator type)
 - Tor exit-node list as context tagging
 - Per-feed confidence weights measured against ground truth
