@@ -1,6 +1,7 @@
 import argparse
 import logging
 import os
+import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -162,19 +163,26 @@ def run(force=False, config_path="config/feeds.yaml", data_dir="data", now=None,
             return out
 
     # Persist this run, then build the output from the database (so earlier runs count too)
+    t0 = time.perf_counter()
     with Store(Path(data_dir) / "threat_intel.db") as store:
         db = store.record_run(all_records, None, default_expire)
+        t_write = time.perf_counter() - t0
         if prune_days is not None:
             log.info("db: pruned %d sightings not seen for %s days", store.prune(prune_days, now), prune_days)
+        t1 = time.perf_counter()
         merged = store.export_active(now, weights, derive, groups)
+        t_export = time.perf_counter() - t1
         total = store.count()
     if derived_counts:
         log.info("correlation: %d host indicators derived from active URL indicators", derived_counts[-1])
 
+    t2 = time.perf_counter()
     in_range = annotate_ranges(merged)  # tag IPs inside listed network ranges
     multi = sum(1 for r in merged if r["source_count"] > 1)
     save_json(merged, f"{data_dir}/output/indicators.json")
     save_csv(merged, f"{data_dir}/output/indicators.csv")
+    log.info("timing: database write %.1fs, export + correlation %.1fs, ranges + files %.1fs",
+             t_write, t_export, time.perf_counter() - t2)
     log.info("feeds: %d fetched, %d cached, %d stale, %d skipped",
              stats["fetched"], stats["cached"], stats["stale"], stats["skipped"])
     log.info("db: %d new, %d updated, %d unchanged sightings (%d stored in total)",
