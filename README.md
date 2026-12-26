@@ -1,6 +1,6 @@
 # Threat Feed Aggregator
 
-[![tests](https://github.com/ChaitanyChaudhary/threat_feed_aggregator.git/actions/workflows/tests.yml/badge.svg)](https://github.com/ChaitanyChaudhary/threat_feed_aggregator/actions/runs/52018173164/workflow)
+[![tests](https://github.com/ChaitanyChaudhary/threat_feed_aggregator/actions/workflows/tests.yml/badge.svg)](https://github.com/ChaitanyChaudhary/threat_feed_aggregator/actions/workflows/tests.yml)
 
 
 A small Python tool that pulls indicators of compromise (IOCs) from public OSINT threat feeds, cleans and normalizes them into one schema, remembers them across runs in SQLite, scores them and exports JSON/CSV.
