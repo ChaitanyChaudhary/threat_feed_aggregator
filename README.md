@@ -7,7 +7,7 @@ see [Limitations](#limitations-and-responsible-use).
 
 ## What it does
 
-- Pulls **16 feed endpoints** from 11 sources covering IPs, URLs, domains, file hashes, network ranges and exploited.
+- Pulls **16 feed endpoints** from 11 sources covering IPs, URLs, domains, file hashes, network ranges and exploited CVEs.
 - **Normalizes** everything into one schema (refangs `hxxp://`, validates IPs, lowercases hosts and hashes, drops private/reserved addresses).
 - **Deduplicates and merges** by `(type, indicator)`: one row per indicator listing every source that reported it.
 - **Remembers history** in SQLite: `first_seen`/`last_seen` accumulate across runs, stale indicators age out per feed.
@@ -107,9 +107,9 @@ Illustrative JSON row (made-up values):
 Requires Python 3.10 or newer.
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
+python -m venv .venv && source .venv/bin/activate     # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-cp .env.example .env        # then put your abuse.ch Auth-Key in it
+cp .env.example .env        # Windows: copy .env.example .env   (then put your API keys in it)
 python -m src.main
 ```
 
@@ -195,3 +195,8 @@ The `data/` folder is git-ignored so downloaded data is not republished by accid
 - Spamhaus ASN-DROP (ASN indicator type)
 - Tor exit-node list as context tagging
 - Per-feed confidence weights measured against ground truth
+
+## License
+
+MIT, see [LICENSE](LICENSE). The licence covers this code only. The feed data belongs to its providers (see
+[Data sources and credits](#data-sources-and-credits)), which is why `data/` is git-ignored.
