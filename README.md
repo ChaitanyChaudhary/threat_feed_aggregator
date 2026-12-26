@@ -190,12 +190,6 @@ The `data/` folder is git-ignored so downloaded data is not republished by accid
 - **Windowed feeds.** URLhaus, ThreatFox and MalwareBazaar queries return only recent data, so coverage depends on how often the tool runs.
 - **Local time and clocks.** All timestamps are UTC.
 
-## Roadmap
-
-- Spamhaus ASN-DROP (ASN indicator type)
-- Tor exit-node list as context tagging
-- Per-feed confidence weights measured against ground truth
-
 ## License
 
 MIT, see [LICENSE](LICENSE). The licence covers this code only. The feed data belongs to its providers (see
