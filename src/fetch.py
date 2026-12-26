@@ -6,7 +6,7 @@ from urllib.parse import urlencode, urlsplit, urlunsplit
 import requests
 
 log = logging.getLogger(__name__)
-HEADERS = {"User-Agent": "threat-feed-aggregator/0.1"}
+HEADERS = {"User-Agent": "threat-feed-aggregator/0.1 (+https://github.com/ChaitanyChaudhary/threat_feed_aggregator)"}
 
 
 def fetch(
