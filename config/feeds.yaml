@@ -24,6 +24,7 @@ source_weights:
   cins_army: 0.8
   blocklist.de: 0.7       # crowd-reported (fail2ban users), so it can contain false positives
   otx: 0.6                # community-submitted and unvetted
+  cisa_kev: 1.0           # CISA vets every entry: confirmed exploited in the wild
 
 # Sources that are NOT independent of each other count as ONE source for the +10 "seen in 2+ feeds"
 # bonus (they still all appear in "sources"). About 70% of the Emerging Threats list is also on
@@ -205,5 +206,17 @@ feeds:
     min_interval_hours: 6
     expire_after_days: 14
     params: {source: otx, confidence: 40}
+    enabled: true
+
+  # CISA Known Exploited Vulnerabilities: CVEs with evidence of exploitation in the wild. No key.
+  # Type "cve": context rather than a blocklist, it can match CVEs reported by other feeds (OTX).
+  # The catalog is cumulative (entries are only added), so a long expiry is right; CISA updates it
+  # on working days, so twice a day is plenty.
+  - name: cisa_kev
+    url: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+    parser: cisa_kev
+    min_interval_hours: 12
+    expire_after_days: 365
+    params: {source: cisa_kev, confidence: 90}
     enabled: true
   

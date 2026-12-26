@@ -7,13 +7,13 @@ see [Limitations](#limitations-and-responsible-use).
 
 ## What it does
 
-- Pulls **15 feed endpoints** from 10 sources covering IPs, URLs, domains, file hashes and network ranges
-- **Normalizes** everything into one schema (refangs `hxxp://`, validates IPs, lowercases hosts and hashes, drops private/reserved addresses)
-- **Deduplicates and merges** by `(type, indicator)`: one row per indicator listing every source that reported it
-- **Remembers history** in SQLite: `first_seen`/`last_seen` accumulate across runs, stale indicators age out per feed
-- **Scores confidence** from each feed's own score, a per-source reliability weight and how many independent feeds agree
-- **Correlates across types**: URL hosts become domain/IP indicators; IPs inside a listed network range (Spamhaus DROP) are flagged
-- **Respects the feeds**: per-feed fetch intervals, a local cache, retries with backoff and a fallback to older data when a feed is down
+- Pulls **16 feed endpoints** from 11 sources covering IPs, URLs, domains, file hashes, network ranges and exploited.
+- **Normalizes** everything into one schema (refangs `hxxp://`, validates IPs, lowercases hosts and hashes, drops private/reserved addresses).
+- **Deduplicates and merges** by `(type, indicator)`: one row per indicator listing every source that reported it.
+- **Remembers history** in SQLite: `first_seen`/`last_seen` accumulate across runs, stale indicators age out per feed.
+- **Scores confidence** from each feed's own score, a per-source reliability weight and how many independent feeds agree.
+- **Correlates across types**: URL hosts become domain/IP indicators; IPs inside a listed network range (Spamhaus DROP) are flagged.
+- **Respects the feeds**: per-feed fetch intervals, a local cache, retries with backoff and a fallback to older data when a feed is down.
 
 ## Architecture
 
@@ -40,8 +40,8 @@ flowchart LR
 | `src/main.py` | Orchestrates a run; command-line options |
 | `src/fetch.py` | HTTP GET (including paginated APIs), JSON POST and form POST with timeouts and retries |
 | `src/cache.py` | Saves each feed's last good response and its fetch time |
-| `src/parsers/` | One parser per feed *type*: `feodo`, `urlhaus`, `threatfox`, `malwarebazaar`, `spamhaus_drop`, `otx`, plus generic `ip_list` and `url_list` driven purely by config |
-| `src/normalize.py` | `clean_ip`, `clean_url`, `clean_domain`, `clean_hash`, `clean_cidr`, `refang`, `to_iso` |
+| `src/parsers/` | One parser per feed *type*: `feodo`, `urlhaus`, `threatfox`, `malwarebazaar`, `spamhaus_drop`, `otx`, `cisa_kev`, plus generic `ip_list` and `url_list` driven purely by config |
+| `src/normalize.py` | `clean_ip`, `clean_url`, `clean_domain`, `clean_hash`, `clean_cidr`, `clean_cve`, `refang`, `to_iso` |
 | `src/models.py` | The record schemas |
 | `src/correlate.py` | Derives domain/IP indicators from URL hosts |
 | `src/db.py` | SQLite store: sightings, expiry, pruning |
@@ -74,8 +74,8 @@ One row per `(type, indicator)`, sorted by confidence, then number of sources, t
 
 | Field | Meaning |
 |---|---|
-| `indicator` | The IOC: IP, URL, domain, file hash or CIDR range |
-| `type` | `ip`, `url`, `domain`, `hash`, `cidr` |
+| `indicator` | The IOC: IP, URL, domain, file hash, CIDR range or CVE id |
+| `type` | `ip`, `url`, `domain`, `hash`, `cidr`, `cve` |
 | `sources` / `source_count` | Which feeds listed it, and how many |
 | `threat_type` | e.g. `botnet_cc`, `phishing`, `malicious_netblock` |
 | `malware_family` | When a feed provides one |
@@ -172,6 +172,7 @@ The `data/` folder is git-ignored so downloaded data is not republished by accid
 | [CINS Army](https://cinsarmy.com/) (Sentinel IPS) | Poor-reputation IPs | Free list; see their site for terms |
 | [Emerging Threats](https://rules.emergingthreats.net/blockrules/compromised-ips.txt) (Proofpoint) | Compromised IPs | Sourced from a third party; check the Emerging Threats licensing notes |
 | [OpenPhish](https://openphish.com/phishing_feeds.html) community feed | Phishing URLs | **Non-commercial use only**; also on [GitHub](https://github.com/openphish/public_feed) |
+| [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | CVEs known to be exploited in the wild | Free, no key; published by the US Cybersecurity and Infrastructure Security Agency |
 | [AlienVault OTX](https://otx.alienvault.com/) (LevelBlue) | Community pulses: IPs, domains, URLs, hashes | Free account and API key; see the [OTX terms](https://otx.alienvault.com/terms/). Community-submitted and unvetted |
 | [Spamhaus DROP](https://www.spamhaus.org/drop/) | Hijacked / criminal network ranges | Free; **credit The Spamhaus Project** and keep the date and copyright text with the data |
 
@@ -185,7 +186,7 @@ The `data/` folder is git-ignored so downloaded data is not republished by accid
 - **False positives exist.** Crowd-reported lists (Blocklist.de) can be poisoned; dynamic IPs get reused; derived host indicators can hit compromised legitimate sites. The shared-hosting skip list is a heuristic.
 - **Scores are heuristics.** Confidence values and source weights are starting estimates, not measured accuracy.
 - **Not independent.** Some feeds source data from others, so "seen in 2+ feeds" is weaker than it looks. Weights help; they do not remove this.
-- **Community data.** OTX pulses are submitted by anyone and are unvetted; they get a low base confidence and a 0.6 weight and only IP, domain, URL and hash indicators are used.
+- **Community data.** OTX pulses are submitted by anyone and are unvetted; they get a low base confidence and a 0.6 weight, and only IP, domain, URL, hash and CVE indicators are used.
 - **Windowed feeds.** URLhaus, ThreatFox and MalwareBazaar queries return only recent data, so coverage depends on how often the tool runs.
 - **Local time and clocks.** All timestamps are UTC.
 

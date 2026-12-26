@@ -20,9 +20,9 @@ def test_parse_filters_cleans_and_maps_fields():
     assert got == [("ip", "45.33.32.156"), ("domain", "evil.example.com"), ("domain", "host.evil.example.org"),
                    ("url", "http://bad.example.net/Payload.exe"),
                    ("hash", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-                   ("hash", "d41d8cd98f00b204e9800998ecf8427e"), ("ip", "9.9.9.10"),
+                   ("hash", "d41d8cd98f00b204e9800998ecf8427e"), ("cve", "CVE-2024-0001"), ("ip", "9.9.9.10"),
                    ("ip", "45.33.32.156"), ("ip", "2606:4700:4700::1111")]
-    # dropped: private IP, PEHASH, email, CVE, inactive, two expired (ISO and '01/01/20'), the TLP-red pulse
+    # dropped: private IP, PEHASH, email, malformed CVE, inactive, two expired (ISO and '01/01/20'), the TLP-red pulse
     ip = out[0]
     assert ip["source"] == "otx" and ip["threat_type"] == "command_and_control" and ip["malware_family"] == "Emotet"
     assert ip["confidence"] == 50                                         # 40 + 10: a named family / actor
@@ -30,7 +30,7 @@ def test_parse_filters_cleans_and_maps_fields():
     assert ip["tags"] == ["botnet", "c2", "x", "adversary:APT-X", "pulse:p1"]   # first 3 pulse tags
     assert out[1]["threat_type"] == "otx_pulse"
     assert out[5]["tags"][-1] == "md5" and out[4]["tags"][-1] == "sha256"
-    plain = out[7]                                                        # same IP from the plain pulse
+    plain = out[8]                                                        # same IP from the plain pulse
     assert plain["confidence"] == 40 and plain["malware_family"] is None and plain["first_seen"] is None
 
 
@@ -38,9 +38,9 @@ def test_summary_is_logged_and_truncation_warned():
     with unittest.TestCase().assertLogs("src.parsers.otx", "INFO") as cm:
         parse(RAW, T)
     text = "\n".join(cm.output)
-    assert "9 indicators from 3 pulses" in text and "'tlp': 1" in text and "'inactive': 1" in text
-    assert "'expired': 2" in text and "'invalid': 1" in text and "'email': 1" in text and "'CVE': 1" in text
-    assert "192.168.1.5" in text                                           # the invalid value is shown
+    assert "10 indicators from 3 pulses" in text and "'tlp': 1" in text and "'inactive': 1" in text
+    assert "'expired': 2" in text and "'invalid': 2" in text and "'email': 1" in text and "'FileHash-PEHASH': 1" in text
+    assert "192.168.1.5" in text and "CVE-BAD" in text                                           # the invalid value is shown
     assert "WARNING" in text and "more indicators" in text                 # p3 says it is truncated
 
 

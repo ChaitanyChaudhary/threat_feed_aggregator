@@ -1,4 +1,4 @@
-from src.parsers import feodo, ip_list, malwarebazaar, otx, spamhaus_drop, threatfox, url_list, urlhaus
+from src.parsers import cisa_kev, feodo, ip_list, malwarebazaar, otx, spamhaus_drop, threatfox, url_list, urlhaus
 
 # Config's "parser:" value maps to a function here.
 PARSERS = {
@@ -10,4 +10,5 @@ PARSERS = {
     "malwarebazaar": malwarebazaar.parse,
     "spamhaus_drop": spamhaus_drop.parse,
     "otx": otx.parse,
+    "cisa_kev": cisa_kev.parse,
 }

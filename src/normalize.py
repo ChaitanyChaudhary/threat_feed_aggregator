@@ -102,3 +102,12 @@ def clean_cidr(value: str):
     if net.prefixlen < min_prefix or not net.is_global:
         return None
     return str(net)
+
+
+_CVE_RE = re.compile(r"CVE-\d{4}-\d{4,}")
+
+
+def clean_cve(value: str):
+    """Normalize a CVE id to upper case ('cve-2024-1234' -> 'CVE-2024-1234'); None if malformed."""
+    v = (value or "").strip().upper()
+    return v if _CVE_RE.fullmatch(v) else None

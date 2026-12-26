@@ -9,8 +9,8 @@ Response: {"results": [{"id", "name", "modified", "tags", "malware_families", "a
            "indicators": [{"indicator", "type", "created", "expiration", "is_active", "role"}]}]}
 
 Community data is unvetted, so the base confidence is low and a source weight lowers it more.
-Only indicator types the tool understands are kept: IPv4/IPv6, domain/hostname, URL and
-MD5/SHA1/SHA256 hashes. CIDR, e-mail, CVE, mutex, YARA, file paths, ... are counted and skipped
+Only indicator types the tool understands are kept: IPv4/IPv6, domain/hostname, URL, CVE ids and
+MD5/SHA1/SHA256 hashes. CIDR, e-mail, mutex, YARA, file paths, ... are counted and skipped
 (community CIDRs can be huge and would flood the range check).
 """
 import json
@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 
 from src.logutil import preview
 from src.models import make_indicator
-from src.normalize import clean_domain, clean_hash, clean_ip, clean_url
+from src.normalize import clean_cve, clean_domain, clean_hash, clean_ip, clean_url
 
 log = logging.getLogger(__name__)
 
@@ -72,13 +72,16 @@ def _route(ind_type: str, value: str):
     if t == "url":
         u = clean_url(value)
         return ("url", u, []) if u else None
+    if t == "cve":
+        c = clean_cve(value)
+        return ("cve", c, []) if c else None
     if t in ("filehash-md5", "filehash-sha1", "filehash-sha256"):
         h = clean_hash(value)
         return ("hash", h[1], [h[0]]) if h else None
     return None
 
 
-SUPPORTED = {"ipv4", "ipv6", "domain", "hostname", "url", "filehash-md5", "filehash-sha1", "filehash-sha256"}
+SUPPORTED = {"ipv4", "ipv6", "domain", "hostname", "url", "cve", "filehash-md5", "filehash-sha1", "filehash-sha256"}
 
 
 def parse(raw: str, fetched_at: str, *, source: str = "otx", confidence: int = 40, max_tags: int = 3) -> list[dict]:

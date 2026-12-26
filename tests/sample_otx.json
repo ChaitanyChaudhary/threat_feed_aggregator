@@ -12,6 +12,7 @@
    {"indicator": "abcd1234", "type": "FileHash-PEHASH", "is_active": 1},
    {"indicator": "a@b.example.com", "type": "email", "is_active": 1},
    {"indicator": "CVE-2024-0001", "type": "CVE", "is_active": 1},
+   {"indicator": "CVE-BAD", "type": "CVE", "is_active": 1},
    {"indicator": "8.8.4.4", "type": "IPv4", "is_active": 0},
    {"indicator": "1.1.1.1", "type": "IPv4", "expiration": "2020-01-01T00:00:00.000Z", "is_active": 1},
    {"indicator": "9.9.9.9", "type": "IPv4", "expiration": "01/01/20", "is_active": 1},
